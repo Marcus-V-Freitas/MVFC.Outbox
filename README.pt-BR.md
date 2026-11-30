@@ -201,25 +201,74 @@ stateDiagram-v2
 
 ## Operação, padrões e backoffice
 
-Todos os valores abaixo pertencem à seção `Outbox` da configuração:
+Todas as 20 propriedades de [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) são vinculadas à seção `Outbox` da configuração. Os padrões abaixo são usados quando a propriedade é omitida.
 
 | Configuração | Padrão | Efeito |
 |---|---|---|
-| `Mode` | `ProducerOnly` | `ConsumerProducer` habilita relay + limpeza |
-| `BatchSize` | `100` | Máximo de mensagens reservadas por ciclo |
-| `MaximumEnqueueBatchSize` | `1000` | Máximo de mensagens (`entidades × destinos`) aceitas em uma requisição |
-| `MaximumPayloadBytes` | `1000000` | Limite JSON UTF-8 por mensagem; considere o overhead dos metadados do broker |
-| `MaximumAttempts` | `10` | Falhas registradas antes de parar o retry automático |
-| `FreshBatchesBeforeRetry` | `4` | Ciclos priorizando novas mensagens antes de um ciclo priorizando retries |
-| `PollInterval` | `00:00:01` | Atraso entre ciclos do worker |
-| `PublishTimeout` | `00:00:30` | Timeout por mensagem na publicação ao broker |
-| `HandlerTimeout` | `00:00:30` | Timeout cooperativo de handler; deve ser menor que `LeaseDuration` |
-| `LeaseDuration` | `00:02:00` | Duração da reserva exclusiva; deve superar `PublishTimeout` / `HandlerTimeout` |
-| `InitialRetryDelay` | `00:00:05` | Primeira janela de retry exponencial |
-| `MaximumRetryDelay` | `00:15:00` | Janela máxima de retry |
-| `ProcessedRetention` | `7.00:00:00` | Retenção contada a partir da conclusão com sucesso |
-| `CleanupInterval` | `00:05:00` | Intervalo da varredura de limpeza no SQL |
-| `CleanupBatchSize` | `1000` | Máximo de registros expirados removidos por varredura SQL |
+| `Mode` | `ProducerOnly` | Grava publicações na base. `ConsumerProducer` também inicia processamento e limpeza. |
+| `Topics` | `{}` | GUID do destino → nome físico do tópico no broker. Apenas o GUID é persistido. |
+| `HandlerRoutes` | `{}` | GUID do destino → alias estável do agregado registrado com `MapAggregate`, como `order`. |
+| `BatchSize` | `100` | Máximo de mensagens reservadas entre todas as janelas de processamento de um ciclo. |
+| `MaxDegreeOfParallelism` | `null` | Máximo de operações simultâneas por dispatcher; `null` usa `BatchSize`. Não garante ordenação nem limita a concorrência entre réplicas. |
+| `ConfirmationTimeout` | `00:00:10` | Timeout cooperativo para persistir o resultado do processamento; também reserva essa margem dentro do lease. |
+| `BacklogSamplingInterval` | `null` | Intervalo de coleta de snapshots do backlog; `null` desabilita a coleta. Habilite apenas um coletor por base compartilhada, inclusive no modo `ProducerOnly`. |
+| `MaximumEnqueueBatchSize` | `1000` | Máximo de mensagens (`entidades × destinos`) aceitas em uma requisição de enfileiramento. |
+| `MaximumPayloadBytes` | `1000000` | Bytes do payload JSON UTF-8 por mensagem; os metadados do broker ocupam espaço adicional. |
+| `MaximumAttempts` | `10` | Falhas persistidas, incluindo a primeira, antes de interromper os retries automáticos. A mensagem permanece disponível para backoffice. |
+| `FreshBatchesBeforeRetry` | `4` | Ciclos priorizando mensagens novas antes de um ciclo priorizando retries; o prazo do retry precisa ter vencido. |
+| `PollInterval` | `00:00:01` | Intervalo entre ciclos do worker, inclusive após falhas. |
+| `LeaseDuration` | `00:02:00` | Duração da reserva exclusiva. Uma reserva abandonada volta a ser elegível após expirar. |
+| `PublishTimeout` | `00:00:30` | Timeout cooperativo da publicação por mensagem; não cancela o token do worker. |
+| `HandlerTimeout` | `00:00:30` | Timeout cooperativo do handler customizado por mensagem; não cancela o token do worker. |
+| `InitialRetryDelay` | `00:00:05` | Janela inicial do retry exponencial. O jitter sorteia um atraso entre 50% e 100% da janela. |
+| `MaximumRetryDelay` | `00:15:00` | Limite superior da janela de retry exponencial, antes do jitter. |
+| `ProcessedRetention` | `7.00:00:00` | Retenção de mensagens processadas com sucesso, contada da conclusão. Não expira mensagens pendentes ou com erro. |
+| `CleanupInterval` | `00:05:00` | Intervalo entre varreduras do worker para limpar mensagens processadas expiradas, em todos os provedores. |
+| `CleanupBatchSize` | `1000` | Máximo de registros removidos por varredura do worker. O TTL nativo do MongoDB atua independentemente desse limite. |
+
+Quantidades e durações devem ser positivas; propriedades anuláveis aceitam `null`. Use `hh:mm:ss` para durações e `d.hh:mm:ss` para dias. `MaximumRetryDelay` deve ser maior ou igual a `InitialRetryDelay`. Configure `LeaseDuration > PublishTimeout + ConfirmationTimeout`; quando houver rotas de handlers, também é necessário `LeaseDuration > HandlerTimeout + ConfirmationTimeout`. Os timeouts dependem de a operação respeitar o cancelamento; não interrompem à força um handler ou uma operação em andamento que ignore o token.
+
+Exemplo completo de `appsettings`, correspondente aos três playgrounds: `ProducerOnly` e cinco operações simultâneas são escolhas explícitas neste exemplo; o padrão da biblioteca para concorrência é `null`. É obrigatório configurar ao menos um tópico ou uma rota de handler, com GUIDs não vazios e valores preenchidos.
+
+```json
+{
+  "Outbox": {
+    "Mode": "ProducerOnly",
+    "BatchSize": 100,
+    "MaxDegreeOfParallelism": 5,
+    "ConfirmationTimeout": "00:00:10",
+    "BacklogSamplingInterval": null,
+    "MaximumEnqueueBatchSize": 1000,
+    "MaximumPayloadBytes": 1000000,
+    "MaximumAttempts": 10,
+    "FreshBatchesBeforeRetry": 4,
+    "PollInterval": "00:00:01",
+    "LeaseDuration": "00:02:00",
+    "PublishTimeout": "00:00:30",
+    "HandlerTimeout": "00:00:30",
+    "InitialRetryDelay": "00:00:05",
+    "MaximumRetryDelay": "00:15:00",
+    "ProcessedRetention": "7.00:00:00",
+    "CleanupInterval": "00:05:00",
+    "CleanupBatchSize": 1000,
+    "Topics": {
+      "78214bd7-451a-4896-88be-08d7fcfdc32a": "orders-created",
+      "3b914e8e-e144-4f70-a520-e7d30dbe5bca": "orders-audited",
+      "cba725ac-b030-44f0-943a-0500131d3344": "customers-registered"
+    },
+    "HandlerRoutes": {
+      "a6d21ecc-9cd9-4486-8174-e7f3cae7acb8": "order"
+    },
+    "PubSub": {
+      "ProjectId": "outbox-playground",
+      "EmulatorDetection": "EmulatorOrProduction",
+      "AutoProvision": false
+    }
+  }
+}
+```
+
+`Database` e `PubSub` nos playgrounds pertencem à configuração dos provedores, não a `OutboxOptions`. O AppHost do Aspire configura o modo dos workers e habilita a coleta de backlog em uma API por base. Para sobrescrever opções por variáveis de ambiente, substitua `:` por `__`: por exemplo, `Outbox__PublishTimeout=00:00:45` ou `Outbox__Topics__78214bd7-451a-4896-88be-08d7fcfdc32a=orders-created`.
 
 Use `OutboxAdministration` para consultar erros e reenfileirar mensagens após corrigir a causa raiz (proteja qualquer endpoint exposto com autorização e auditoria da aplicação):
 
@@ -274,6 +323,14 @@ Cada pacote documenta sua própria configuração, inicialização de schema, mi
 | [MVFC.Outbox.MySql](src/MVFC.Outbox.MySql/README.pt-BR.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.MySql)](https://www.nuget.org/packages/MVFC.Outbox.MySql) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.MySql)](https://www.nuget.org/packages/MVFC.Outbox.MySql) |
 | [MVFC.Outbox.GcpPubSub](src/MVFC.Outbox.GcpPubSub/README.pt-BR.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.GcpPubSub)](https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.GcpPubSub)](https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub) |
 | [MVFC.Outbox.Wolverine](src/MVFC.Outbox.Wolverine/README.pt-BR.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.Wolverine)](https://www.nuget.org/packages/MVFC.Outbox.Wolverine) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.Wolverine)](https://www.nuget.org/packages/MVFC.Outbox.Wolverine) |
+
+## Timeouts e encerramento
+
+`PublishTimeout` e `HandlerTimeout` cancelam o token da mensagem, independentemente do token de encerramento do worker. Um timeout individual não encerra o worker. Uma operação cancelada pode ser reagendada após a gravação do resultado com lease válido; o shutdown deixa o trabalho não confirmado recuperável após a expiração do lease.
+
+O dispatcher aguarda todas as operações já iniciadas antes de sair da janela de processamento, inclusive quando o shutdown interrompe a confirmação de resultados. Novas reservas param quando o token do host é cancelado. O prazo de encerramento do host e o término forçado do processo continuam sendo limites externos para a conclusão graciosa.
+
+O cancelamento é cooperativo: handlers precisam propagar o token recebido às operações de I/O. A API de envio inline do Wolverine não expõe cancelamento para um envio já iniciado; por isso, a biblioteca aguarda seu término real. Configure timeouts adequados no cliente subjacente. Um timeout não comprova falha ou rollback de um efeito externo. Mantenha os efeitos idempotentes pelo ID estável da mensagem, especialmente quando a execução puder ultrapassar o lease.
 
 ## Requisitos
 

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MVFC.Outbox.EntityFrameworkCore;
 
 /// <summary>Stages application writes; worker state transitions commit in their own scoped context.</summary>
-public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOutboxStore where TContext : DbContext
+public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOutboxStore, IOutboxBacklogReader where TContext : DbContext
 {
     public ValueTask<OutboxWriteState> StageAsync(IReadOnlyList<OutboxMessage> messages, CancellationToken cancellationToken)
     {
@@ -106,6 +106,17 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
                      .Where(x => x.Status == OutboxStatus.Error)
                      .OrderBy(x => x.QueuedAtUtc).ThenBy(x => x.Id).Take(count)
                      .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<OutboxBacklogSnapshot> ReadBacklogAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var query = context.Set<OutboxMessage>().AsNoTracking().Where(x =>
+            x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
+            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+        var count = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
+        var oldest = await query.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return new(count, oldest);
+    }
 
     public async ValueTask<int> DeleteExpiredAsync(DateTime nowUtc, int count, CancellationToken cancellationToken)
     {

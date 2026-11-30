@@ -25,6 +25,27 @@ public sealed class OutboxHandlerTests
     private static readonly int[] _expectation = [1, 2];
 
     [Fact]
+    public async Task Should_park_an_unsupported_handler_schema_without_executing_the_handler()
+    {
+        // Arrange
+        await using var provider = Provider(transport: false);
+        var message = HandlerMessage();
+        message.SchemaVersion = 2;
+        await StageAsync(provider, message);
+        await using var worker = provider.CreateAsyncScope();
+
+        // Act
+        var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
+
+        // Assert
+        result.Failed.Should().Be(1);
+        provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
+        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+        error.IsTerminal.Should().BeTrue();
+        error.LastErrorCode.Should().Be("HandlerSchemaVersionUnsupported");
+    }
+
+    [Fact]
     public async Task Should_deliver_optional_publication_metadata_to_the_custom_handler()
     {
         // Arrange

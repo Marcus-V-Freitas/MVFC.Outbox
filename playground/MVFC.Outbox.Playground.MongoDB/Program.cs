@@ -1,4 +1,4 @@
-using MVFC.Outbox.Playground.MongoDB.Endpoints;
+﻿using MVFC.Outbox.Playground.MongoDB.Endpoints;
 using MVFC.Outbox.Playground.MongoDB.Extensions;
 using Scalar.AspNetCore;
 
@@ -12,7 +12,7 @@ public partial class Program
         builder.AddPlayground(args);
 
         var app = builder.Build();
-        await app.InitializePlaygroundAsync();
+        await app.InitializePlaygroundAsync().ConfigureAwait(false);
 
         app.MapHealthChecks("/health/ready");
         app.MapOpenApi();
@@ -21,6 +21,6 @@ public partial class Program
         app.MapCustomerEndpoints();
         app.MapOutboxEndpoints();
 
-        await app.RunAsync();
+        await app.RunAsync().ConfigureAwait(false);
     }
 }

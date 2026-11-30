@@ -1,5 +1,6 @@
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using System.Text;
@@ -28,6 +29,9 @@ public sealed class OutboxPublisher(
         var messages = CreateMessages(request, topicIds, destinations, attributesJson);
 
         var state = await store.StageAsync(messages, cancellationToken).ConfigureAwait(false);
+
+        var counter = state == OutboxWriteState.Persisted ? OutboxTelemetry.Enqueued : OutboxTelemetry.Staged;
+        counter.Add(messages.Count, new KeyValuePair<string, object?>("provider", store.GetType().Name));
 
         return new([.. messages.Select(x => x.Id)], state);
     }

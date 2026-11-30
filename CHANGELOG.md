@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-29
+
+### Added
+
+- Added configurable dispatch concurrency (`MaxDegreeOfParallelism`), confirmation deadlines (`ConfirmationTimeout`), and optional shared-store backlog sampling (`BacklogSamplingInterval`).
+- Added listener-based metrics and activities for enqueueing, processing, retries, timeouts, lost leases and store operations, plus backlog snapshots for MongoDB and EF Core providers.
+- Added dispatcher reliability, cancellation, lease, telemetry and backlog regression tests; the complete Cake run passed 249 tests with 100% line and branch coverage across all eight library packages.
+- Added orchestration benchmarks with preserved .NET 10 results and separate .NET 11 results, including execution commands and measurement limits.
+
+### Changed
+
+- Simplified dispatch into bounded processing windows with isolated operation scopes and serial result persistence, without manual locks or semaphores.
+- Updated the Aspire playground with explicit producer/worker roles, backlog sampling and OpenTelemetry integration.
+- Documented all 20 `OutboxOptions` properties with XML summaries, complete playground configuration and bilingual configuration references.
+- Excluded the benchmark assembly and sources from coverage collection and Codecov without changing Cake.
+
+### Fixed
+
+- Reserved confirmation time within each message's remaining lease and continued confirming other completed operations after a persistence failure.
+- Drained started operations before disposing their scopes during shutdown and checked cancellation before executing handlers or publications, preserving worker shutdown cancellation.
+- Rejected unsupported custom-handler schema versions as terminal failures.
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed
@@ -24,5 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[1.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.0

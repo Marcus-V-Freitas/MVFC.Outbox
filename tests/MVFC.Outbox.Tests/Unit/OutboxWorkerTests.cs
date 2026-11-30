@@ -53,16 +53,19 @@ public sealed class OutboxWorkerTests
             options.CleanupBatchSize, Arg.Is<CancellationToken>(x => x.CanBeCanceled));
     }
 
-    [Fact]
-    public async Task Should_continue_after_a_failed_cycle()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Should_continue_after_a_failed_cycle(bool operationCancelled)
     {
         // Arrange
         var store = Substitute.For<IOutboxStore>();
         ManualTimeProvider clock = new();
         var options = TestData.Options();
+        Exception failure = operationCancelled ? new OperationCanceledException("individual operation cancelled") : new IOException("database unavailable");
         store.ClaimAsync(clock.Now.UtcDateTime, options.LeaseDuration, options.BatchSize, false,
             Arg.Is<CancellationToken>(x => x.CanBeCanceled))
-            .Returns(_ => ValueTask.FromException<IReadOnlyList<OutboxMessage>>(new IOException("database unavailable")));
+            .Returns(_ => ValueTask.FromException<IReadOnlyList<OutboxMessage>>(failure));
         await using var provider = Provider(store, options, clock);
         using OutboxWorker worker = new(provider.GetRequiredService<IServiceScopeFactory>(), options, clock, NullLogger<OutboxWorker>.Instance);
 
@@ -76,6 +79,7 @@ public sealed class OutboxWorkerTests
         // Assert
         await store.Received(2).ClaimAsync(clock.Now.UtcDateTime, options.LeaseDuration, options.BatchSize, false,
             Arg.Is<CancellationToken>(x => x.CanBeCanceled));
+        worker.ExecuteTask!.IsCompletedSuccessfully.Should().BeTrue();
     }
 
     [Fact]

@@ -1,22 +1,24 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Transport;
-using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Processing;
 
 public sealed class OutboxDispatcher
 {
     private readonly IOutboxStore store;
-    private readonly IOutboxTransport? transport;
     private readonly OutboxOptions options;
     private readonly TimeProvider clock;
     private readonly RetryDelay retryDelay;
     private readonly ILogger<OutboxDispatcher> logger;
-    private readonly OutboxHandlerRegistry? handlers;
+    private readonly OutboxMessageProcessor processor;
 
     public OutboxDispatcher(
         IOutboxStore store, IOutboxTransport transport, OutboxOptions options,
@@ -28,118 +30,132 @@ public sealed class OutboxDispatcher
     internal OutboxDispatcher(
         IOutboxStore store, IOutboxTransport? transport, OutboxOptions options,
         TimeProvider clock, RetryDelay retryDelay, ILogger<OutboxDispatcher> logger,
-        OutboxHandlerRegistry? handlers)
+        OutboxHandlerRegistry? handlers, IServiceScopeFactory? scopes = null)
     {
         this.store = store;
-        this.transport = transport;
         this.options = options;
         this.clock = clock;
         this.retryDelay = retryDelay;
         this.logger = logger;
-        this.handlers = handlers;
+        processor = new(options, clock, logger, transport, handlers, scopes, store.GetType().Name);
     }
 
     public async ValueTask<OutboxDispatchResult> DispatchAsync(bool retriesFirst = false, CancellationToken cancellationToken = default)
     {
-        var messages = await store.ClaimAsync(clock.GetUtcNow().UtcDateTime, options.LeaseDuration, options.BatchSize, retriesFirst, cancellationToken).ConfigureAwait(false);
-        var published = 0;
-        var failed = 0;
-        var lost = 0;
+        using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.dispatch");
+        var total = new OutboxDispatchResult(0, 0, 0, 0);
+        var parallelism = options.MaxDegreeOfParallelism ?? options.BatchSize;
 
-        var outcomes = await Task.WhenAll(messages.Select(message => PublishOneAsync(message, cancellationToken))).ConfigureAwait(false);
-
-        foreach (var (message, errorCode, terminal) in outcomes)
+        while (total.Claimed < options.BatchSize)
         {
-            var now = clock.GetUtcNow().UtcDateTime;
-            if (errorCode is null)
-            {
-                if (await store.CompleteAsync(message.Id, message.LeaseToken!.Value, now,
-                    now + options.ProcessedRetention, cancellationToken).ConfigureAwait(false))
-                {
-                    published++;
-                }
-                else
-                {
-                    lost++;
-                }
-            }
-            else
-            {
-                var attempt = message.Attempts + 1;
-                if (await store.FailAsync(message.Id, message.LeaseToken!.Value, now,
-                    now + retryDelay.ForAttempt(attempt), errorCode, terminal || attempt >= options.MaximumAttempts,
-                    cancellationToken).ConfigureAwait(false))
-                {
-                    failed++;
-                }
-                else
-                {
-                    lost++;
-                }
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = Math.Min(parallelism, options.BatchSize - total.Claimed);
+            var messages = await ClaimAsync(count, retriesFirst, cancellationToken).ConfigureAwait(false);
+
+            if (messages.Count == 0)
+                break;
+
+            var window = await ProcessWindowAsync(messages, cancellationToken).ConfigureAwait(false);
+            total = new(total.Claimed + window.Claimed, total.Published + window.Published, total.Failed + window.Failed, total.LostLeases + window.LostLeases);
+
+            if (messages.Count < count)
+                break;
         }
-        return new(messages.Count, published, failed, lost);
+
+        return total;
     }
 
-    private async Task<(OutboxMessage Message, string? ErrorCode, bool Terminal)> PublishOneAsync(OutboxMessage message, CancellationToken cancellationToken)
+    private async ValueTask<IReadOnlyList<OutboxMessage>> ClaimAsync(int count, bool retriesFirst, CancellationToken token)
     {
-        if (message.LeaseToken is null)
-            throw new InvalidOperationException("The store returned an unreserved message.");
-
-        string? errorCode = null;
-        var terminal = false;
+        var started = Stopwatch.GetTimestamp();
 
         try
         {
-            if (message.DestinationKind == OutboxDestinationKind.Handler)
-            {
-                using CancellationTokenSource timeout = new(options.HandlerTimeout, clock);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-
-                if (!options.HandlerRoutes.TryGetValue(message.TopicId, out var alias) ||
-                    !string.Equals(alias, message.MessageType, StringComparison.Ordinal))
-                {
-                    errorCode = "HandlerRouteMappingMissing";
-                    terminal = true;
-                }
-                else if (handlers is null || !await handlers.TryExecuteAsync(message, linked.Token).ConfigureAwait(false))
-                {
-                    errorCode = "HandlerMappingMissing";
-                    terminal = true;
-                }
-            }
-            else if (message.DestinationKind != OutboxDestinationKind.Transport)
-            {
-                errorCode = "DestinationKindInvalid";
-                terminal = true;
-            }
-            else if (transport is null)
-            {
-                errorCode = "TransportNotConfigured";
-                terminal = true;
-            }
-            else if (!options.Topics.TryGetValue(message.TopicId, out var topic))
-            {
-                errorCode = "TopicMappingMissing";
-                terminal = true;
-            }
-            else
-            {
-                using CancellationTokenSource timeout = new(options.PublishTimeout, clock);
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-                await transport.PublishAsync(message, topic, linked.Token).ConfigureAwait(false);
-            }
+            return await store.ClaimAsync(clock.GetUtcNow().UtcDateTime, options.LeaseDuration, count, retriesFirst, token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        finally
         {
-            throw;
+            RecordStoreDuration(started, "claim");
         }
-        catch (Exception exception)
-        {
-            errorCode = exception.GetType().Name;
-            OutboxLog.PublicationFailed(logger, message.Id, message.TopicId, exception);
-        }
-
-        return (message, errorCode, terminal);
     }
+
+    private async ValueTask<OutboxDispatchResult> ProcessWindowAsync(IReadOnlyList<OutboxMessage> messages, CancellationToken token)
+    {
+        var published = 0;
+        var failed = 0;
+        var lost = 0;
+        Exception? confirmationFailure = null;
+        var operations = messages.Select(message => processor.ProcessAsync(message, token)).ToArray();
+
+        try
+        {
+            await foreach (var operation in Task.WhenEach(operations).ConfigureAwait(false))
+            {
+                var result = await operation.ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    if (!await ConfirmAsync(result, token).ConfigureAwait(false))
+                    {
+                        lost++;
+                    }
+                    else if (result.ErrorCode is null)
+                    {
+                        published++;
+                    }
+                    else
+                    {
+                        failed++;
+                    }
+                }
+                catch (Exception exception) when (!token.IsCancellationRequested)
+                {
+                    confirmationFailure ??= exception;
+                    OutboxLog.ConfirmationFailed(logger, result.Message.Id, exception);
+                }
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(operations).ConfigureAwait(false);
+        }
+
+        if (confirmationFailure is not null)
+            ExceptionDispatchInfo.Capture(confirmationFailure).Throw();
+
+        return new(messages.Count, published, failed, lost);
+    }
+
+    private async ValueTask<bool> ConfirmAsync(OutboxProcessingResult result, CancellationToken token)
+    {
+        using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.confirm");
+        using CancellationTokenSource timeout = new(options.ConfirmationTimeout, clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
+
+        var started = Stopwatch.GetTimestamp();
+        var now = clock.GetUtcNow().UtcDateTime;
+        var message = result.Message;
+        var attempt = message.Attempts + 1;
+        var terminal = result.Terminal || attempt >= options.MaximumAttempts;
+
+        try
+        {
+            var saved = result.ErrorCode is null
+                ? await store.CompleteAsync(message.Id, message.LeaseToken!.Value, now, now + options.ProcessedRetention, linked.Token).ConfigureAwait(false)
+                : await store.FailAsync(message.Id, message.LeaseToken!.Value, now,
+                    now + retryDelay.ForAttempt(attempt), result.ErrorCode, terminal, linked.Token).ConfigureAwait(false);
+
+            OutboxTelemetry.RecordConfirmation(saved, result.ErrorCode is null, terminal, store.GetType().Name, message.DestinationKind.ToString());
+
+            return saved;
+        }
+        finally
+        {
+            RecordStoreDuration(started, result.ErrorCode is null ? "complete" : "fail");
+        }
+    }
+
+    private void RecordStoreDuration(long started, string operation) =>
+        OutboxTelemetry.StoreDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
+            new KeyValuePair<string, object?>("provider", store.GetType().Name), new("operation", operation));
 }

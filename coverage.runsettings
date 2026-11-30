@@ -6,9 +6,9 @@
         <Configuration>
           <Format>cobertura</Format>
           <Include>[MVFC.Outbox*]*</Include>
-          <Exclude>[*.Tests]*,[*.Playground]*,[*.AppHost]*</Exclude>
+          <Exclude>[*.Tests]*,[*.Playground]*,[*.AppHost]*,[*.Benchmarks]*</Exclude>
           <ExcludeByAttribute>ExcludeFromCodeCoverage,GeneratedCode,CompilerGenerated</ExcludeByAttribute>
-          <ExcludeByFile>**/tests/**/*.cs,**/playground/**/*.cs</ExcludeByFile>
+          <ExcludeByFile>**/tests/**/*.cs,**/playground/**/*.cs,**/benchmarks/**/*.cs</ExcludeByFile>
           <SingleHit>false</SingleHit>
           <UseSourceLink>true</UseSourceLink>
           <IncludeTestAssembly>false</IncludeTestAssembly>

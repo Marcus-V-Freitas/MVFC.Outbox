@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="Scalar.AspNetCore" />
     <ProjectReference Include="../../src/MVFC.Outbox.MongoDB/MVFC.Outbox.MongoDB.csproj" />
     <ProjectReference Include="../../src/MVFC.Outbox.GcpPubSub/MVFC.Outbox.GcpPubSub.csproj" />

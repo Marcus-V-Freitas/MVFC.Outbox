@@ -1,5 +1,6 @@
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
@@ -8,6 +9,7 @@ using MVFC.Outbox.Transport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.DependencyInjection;
 
@@ -61,13 +63,17 @@ public static class OutboxServiceCollectionExtensions
             provider.GetRequiredService<OutboxOptions>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<RetryDelay>(),
-            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<OutboxDispatcher>>(),
-            provider.GetRequiredService<OutboxHandlerRegistry>()));
+            provider.GetRequiredService<ILogger<OutboxDispatcher>>(),
+            provider.GetRequiredService<OutboxHandlerRegistry>(),
+            provider.GetRequiredService<IServiceScopeFactory>()));
         services.AddScoped<OutboxAdministration>();
         services.AddSingleton<RetryDelay>();
 
         if (options.Mode == OutboxMode.ConsumerProducer)
             services.AddHostedService<OutboxWorker>();
+
+        if (options.BacklogSamplingInterval is not null)
+            services.AddHostedService<OutboxBacklogMonitor>();
 
         return services;
     }

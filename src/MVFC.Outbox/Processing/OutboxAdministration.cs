@@ -11,6 +11,7 @@ public sealed class OutboxAdministration(IOutboxStore store, TimeProvider clock)
     public ValueTask<IReadOnlyList<OutboxMessage>> GetErrorsAsync(int count = 100, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+
         return store.GetErrorsAsync(count, cancellationToken);
     }
 }

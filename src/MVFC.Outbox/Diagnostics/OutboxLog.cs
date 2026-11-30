@@ -9,4 +9,7 @@ internal static partial class OutboxLog
 
     [LoggerMessage(EventId = 1002, Level = LogLevel.Error, Message = "The Outbox processing cycle failed; the next cycle will retry.")]
     internal static partial void CycleFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 1003, Level = LogLevel.Error, Message = "Outbox message {MessageId} could not confirm its result. Delivery may be duplicated after lease recovery.")]
+    internal static partial void ConfirmationFailed(ILogger logger, Guid messageId, Exception exception);
 }

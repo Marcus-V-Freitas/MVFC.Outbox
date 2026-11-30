@@ -5,7 +5,7 @@ using MongoDB.Driver;
 
 namespace MVFC.Outbox.MongoDB;
 
-public sealed class MongoOutboxStore : IOutboxStore
+public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader
 {
     private readonly IMongoClient _client;
     private readonly MongoOutboxSession _session;
@@ -116,6 +116,17 @@ public sealed class MongoOutboxStore : IOutboxStore
                          .SortBy(x => x.QueuedAtUtc)
                          .ThenBy(x => x.Id).Limit(count)
                          .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async ValueTask<OutboxBacklogSnapshot> ReadBacklogAsync(DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var filter = Builders<OutboxMessage>.Filter.Where(x =>
+            x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
+            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+        var count = await _collection.CountDocumentsAsync(filter, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var oldest = await _collection.Find(filter).SortBy(x => x.CreatedAtUtc).Limit(1)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return new(count, oldest?.CreatedAtUtc);
+    }
 
     public async ValueTask<int> DeleteExpiredAsync(DateTime nowUtc, int count, CancellationToken cancellationToken)
     {

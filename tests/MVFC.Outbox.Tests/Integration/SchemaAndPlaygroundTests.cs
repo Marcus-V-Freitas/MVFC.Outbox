@@ -36,11 +36,13 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
         var configuration = new ConfigurationBuilder().AddCommandLine(arguments).Build();
         ServiceCollection schemaServices = new();
         var connection = configuration.GetConnectionString("Outbox")!;
-        Action<MongoOutboxOptions> mongoOptions = options =>
+        
+        void mongoOptions(MongoOutboxOptions options)
         {
             options.ConnectionString = connection;
             options.DatabaseName = "outbox_contracts";
-        };
+        }
+        
         switch (kind)
         {
             case StoreKind.PostgreSql: schemaServices.AddPostgreSqlOutboxSchema(connection); break;
@@ -48,6 +50,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
             case StoreKind.MongoDriver: schemaServices.AddMongoDBOutboxSchema(mongoOptions); break;
             case StoreKind.MongoEntityFramework: schemaServices.AddMongoDBEntityFrameworkOutboxSchema(mongoOptions); break;
         }
+        
         await using var schemaProvider = schemaServices.BuildServiceProvider();
         await using var schemaScope = schemaProvider.CreateAsyncScope();
         var initializer = schemaScope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>();

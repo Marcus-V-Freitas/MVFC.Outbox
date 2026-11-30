@@ -200,25 +200,74 @@ stateDiagram-v2
 
 ## Operations, defaults, and backoffice
 
-All settings below live under the `Outbox` configuration section:
+All 20 properties of [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) bind from the `Outbox` configuration section. The defaults below apply when a property is omitted.
 
 | Setting | Default | Effect |
 |---|---|---|
-| `Mode` | `ProducerOnly` | `ConsumerProducer` enables relay + cleanup |
-| `BatchSize` | `100` | Maximum messages reserved per cycle |
-| `MaximumEnqueueBatchSize` | `1000` | Maximum messages (`entities × destinations`) accepted in one enqueue request |
-| `MaximumPayloadBytes` | `1000000` | UTF-8 JSON limit per message; account for broker metadata overhead |
-| `MaximumAttempts` | `10` | Recorded failures before automatic retry stops |
-| `FreshBatchesBeforeRetry` | `4` | Fresh-first cycles before a retry-first cycle |
-| `PollInterval` | `00:00:01` | Delay between worker cycles |
-| `PublishTimeout` | `00:00:30` | Broker publication deadline per message |
-| `HandlerTimeout` | `00:00:30` | Cooperative handler deadline; must be shorter than `LeaseDuration` |
-| `LeaseDuration` | `00:02:00` | Exclusive reservation duration; must exceed `PublishTimeout` / `HandlerTimeout` |
-| `InitialRetryDelay` | `00:00:05` | First exponential retry window |
-| `MaximumRetryDelay` | `00:15:00` | Maximum retry window |
-| `ProcessedRetention` | `7.00:00:00` | Retention measured from successful completion |
-| `CleanupInterval` | `00:05:00` | SQL worker retention sweep interval |
-| `CleanupBatchSize` | `1000` | Maximum expired processed records deleted per SQL sweep |
+| `Mode` | `ProducerOnly` | Publishes to storage. `ConsumerProducer` also starts dispatch and cleanup. |
+| `Topics` | `{}` | Destination GUID → physical broker topic name. Only the GUID is persisted. |
+| `HandlerRoutes` | `{}` | Destination GUID → stable aggregate alias registered with `MapAggregate`, such as `order`. |
+| `BatchSize` | `100` | Maximum messages reserved across all processing windows in a dispatch cycle. |
+| `MaxDegreeOfParallelism` | `null` | Maximum concurrent operations per dispatcher; `null` uses `BatchSize`. Does not guarantee ordering or limit concurrency across replicas. |
+| `ConfirmationTimeout` | `00:00:10` | Cooperative timeout for persisting the processing result; also reserves this margin within the lease. |
+| `BacklogSamplingInterval` | `null` | Backlog snapshot collection interval; `null` disables collection. Enable only one collector per shared store, including in `ProducerOnly` mode. |
+| `MaximumEnqueueBatchSize` | `1000` | Maximum messages (`entities × destinations`) accepted in one enqueue request. |
+| `MaximumPayloadBytes` | `1000000` | UTF-8 JSON payload bytes per message; broker metadata overhead is additional. |
+| `MaximumAttempts` | `10` | Persisted failures, including the first failure, before automatic retries stop. The message remains available for backoffice. |
+| `FreshBatchesBeforeRetry` | `4` | Fresh-first cycles before one retry-first cycle; retries must still be due. |
+| `PollInterval` | `00:00:01` | Delay between worker cycles, including failed cycles. |
+| `LeaseDuration` | `00:02:00` | Exclusive reservation duration. An abandoned reservation becomes eligible again after expiration. |
+| `PublishTimeout` | `00:00:30` | Cooperative broker publication timeout per message; does not cancel the worker token. |
+| `HandlerTimeout` | `00:00:30` | Cooperative custom-handler timeout per message; does not cancel the worker token. |
+| `InitialRetryDelay` | `00:00:05` | Initial exponential retry window. Jitter selects a delay between 50% and 100% of the window. |
+| `MaximumRetryDelay` | `00:15:00` | Upper bound for the exponential retry window, before jitter. |
+| `ProcessedRetention` | `7.00:00:00` | Retention of successfully processed messages, measured from completion. Does not expire pending or failed messages. |
+| `CleanupInterval` | `00:05:00` | Interval between worker cleanup sweeps for expired processed messages, across providers. |
+| `CleanupBatchSize` | `1000` | Maximum records deleted per worker cleanup sweep. MongoDB native TTL runs independently of this limit. |
+
+Counts and durations must be positive; nullable settings may be `null`. Use `hh:mm:ss` for durations and `d.hh:mm:ss` for days. `MaximumRetryDelay` must be at least `InitialRetryDelay`. Configure `LeaseDuration > PublishTimeout + ConfirmationTimeout`; when handler routes exist, also require `LeaseDuration > HandlerTimeout + ConfirmationTimeout`. Timeouts rely on the operation honoring cancellation; they cannot forcibly interrupt a handler or an in-flight operation that ignores its token.
+
+Complete `appsettings` example, matching the three playgrounds: `ProducerOnly` and five concurrent operations are explicit choices here; the library default for concurrency is `null`. At least one topic or handler route is required, with nonempty GUIDs and nonblank values.
+
+```json
+{
+  "Outbox": {
+    "Mode": "ProducerOnly",
+    "BatchSize": 100,
+    "MaxDegreeOfParallelism": 5,
+    "ConfirmationTimeout": "00:00:10",
+    "BacklogSamplingInterval": null,
+    "MaximumEnqueueBatchSize": 1000,
+    "MaximumPayloadBytes": 1000000,
+    "MaximumAttempts": 10,
+    "FreshBatchesBeforeRetry": 4,
+    "PollInterval": "00:00:01",
+    "LeaseDuration": "00:02:00",
+    "PublishTimeout": "00:00:30",
+    "HandlerTimeout": "00:00:30",
+    "InitialRetryDelay": "00:00:05",
+    "MaximumRetryDelay": "00:15:00",
+    "ProcessedRetention": "7.00:00:00",
+    "CleanupInterval": "00:05:00",
+    "CleanupBatchSize": 1000,
+    "Topics": {
+      "78214bd7-451a-4896-88be-08d7fcfdc32a": "orders-created",
+      "3b914e8e-e144-4f70-a520-e7d30dbe5bca": "orders-audited",
+      "cba725ac-b030-44f0-943a-0500131d3344": "customers-registered"
+    },
+    "HandlerRoutes": {
+      "a6d21ecc-9cd9-4486-8174-e7f3cae7acb8": "order"
+    },
+    "PubSub": {
+      "ProjectId": "outbox-playground",
+      "EmulatorDetection": "EmulatorOrProduction",
+      "AutoProvision": false
+    }
+  }
+}
+```
+
+`Database` and `PubSub` in the playground configuration belong to provider configuration, not `OutboxOptions`. The Aspire AppHost configures worker mode and enables backlog sampling on one API per store. To override any option with environment variables, replace `:` with `__`: for example, `Outbox__PublishTimeout=00:00:45` or `Outbox__Topics__78214bd7-451a-4896-88be-08d7fcfdc32a=orders-created`.
 
 Use `OutboxAdministration` to inspect exhausted/failed messages and requeue them after fixing the root cause (protect any exposed endpoint with your application's authorization and audit controls):
 
@@ -273,6 +322,14 @@ Each package documents its configuration, schema initialization, migrations, exa
 | [MVFC.Outbox.MySql](src/MVFC.Outbox.MySql/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.MySql)](https://www.nuget.org/packages/MVFC.Outbox.MySql) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.MySql)](https://www.nuget.org/packages/MVFC.Outbox.MySql) |
 | [MVFC.Outbox.GcpPubSub](src/MVFC.Outbox.GcpPubSub/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.GcpPubSub)](https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.GcpPubSub)](https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub) |
 | [MVFC.Outbox.Wolverine](src/MVFC.Outbox.Wolverine/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.Wolverine)](https://www.nuget.org/packages/MVFC.Outbox.Wolverine) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.Wolverine)](https://www.nuget.org/packages/MVFC.Outbox.Wolverine) |
+
+## Timeouts and shutdown
+
+`PublishTimeout` and `HandlerTimeout` cancel the per-message token, independently of the worker's stopping token. An individual timeout does not stop the worker. A cancelled operation can be retried only after its outcome is recorded with a valid lease; host shutdown leaves unconfirmed work recoverable after lease expiration.
+
+The dispatcher awaits all operations already started before leaving the processing window, including when shutdown interrupts result confirmation. New reservations stop when the host token is cancelled. The host's shutdown budget and forced process termination remain external limits on graceful completion.
+
+Cancellation is cooperative: handlers must pass the supplied token to their I/O operations. Wolverine's inline sender API does not expose cancellation for an already-started send, so the library awaits its actual completion; configure appropriate timeouts in the underlying client. A timeout does not prove that an external effect failed or was rolled back. Keep effects idempotent using the stable message ID, especially when execution can exceed the lease.
 
 ## Requirements
 

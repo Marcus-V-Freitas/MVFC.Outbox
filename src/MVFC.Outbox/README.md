@@ -164,6 +164,14 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 | `LeaseToken`, `LeaseUntilUtc`, `Version` | Exclusive reservation and optimistic concurrency |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Successful destination completion and processed-record retention |
 
+## Timeouts and shutdown
+
+`PublishTimeout` and `HandlerTimeout` cancel the per-message token, independently of the worker's stopping token. An individual timeout does not stop the worker. A cancelled operation can be retried only after its outcome is recorded with a valid lease; host shutdown leaves unconfirmed work recoverable after lease expiration.
+
+The dispatcher awaits all operations already started before leaving the processing window, including when shutdown interrupts result confirmation. New reservations stop when the host token is cancelled. The host's shutdown budget and forced process termination remain external limits on graceful completion.
+
+Cancellation is cooperative: handlers must pass the supplied token to their I/O operations. Wolverine's inline sender API does not expose cancellation for an already-started send, so the library awaits its actual completion; configure appropriate timeouts in the underlying client. A timeout does not prove that an external effect failed or was rolled back. Keep effects idempotent using the stable message ID, especially when execution can exceed the lease.
+
 ## Requirements
 
 - A consumer application targeting .NET 10 or .NET 11.

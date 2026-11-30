@@ -67,6 +67,6 @@ public sealed class WolverineOutboxTransport : IOutboxTransport
         if (sender is not null)
             await sender.SendAsync(envelope, inline.Sender, message.ProjectId, cancellationToken).ConfigureAwait(false);
         else
-            await inline.Sender.SendAsync(envelope).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+            await inline.Sender.SendAsync(envelope).ConfigureAwait(false);
     }
 }

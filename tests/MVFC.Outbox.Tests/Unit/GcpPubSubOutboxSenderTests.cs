@@ -11,6 +11,27 @@ namespace MVFC.Outbox.Tests.Unit;
 
 public sealed class GcpPubSubOutboxSenderTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("another-project")]
+    public async Task Should_not_start_publication_with_an_already_cancelled_token(string? projectId)
+    {
+        // Arrange
+        var runtime = Substitute.For<IWolverineRuntime>();
+        var original = Substitute.For<ISender>();
+        GcpPubSubOutboxSender sender = new(runtime, new() { ProjectId = "default-project" });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stopping.Cancel();
+        Envelope envelope = new() { Destination = new Uri("pubsub://default-project/orders") };
+
+        // Act
+        var act = async () => await sender.SendAsync(envelope, original, projectId, stopping.Token);
+
+        // Assert
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        await original.DidNotReceive().SendAsync(Arg.Any<Envelope>());
+    }
+
     [Fact]
     public async Task Should_use_the_existing_sender_when_the_project_override_is_omitted()
     {

@@ -19,10 +19,11 @@ public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOu
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentNullException.ThrowIfNull(defaultSender);
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (projectId is null)
         {
-            await defaultSender.SendAsync(envelope).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+            await defaultSender.SendAsync(envelope).ConfigureAwait(false);
             return;
         }
 
@@ -39,7 +40,8 @@ public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOu
         };
 
         InlinePubsubSender sender = new(endpoint, runtime, clients);
-        await sender.SendAsync(envelope).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        await sender.SendAsync(envelope).ConfigureAwait(false);
     }
 
     private async Task<PublisherServiceApiClient> GetClientAsync(CancellationToken cancellationToken)

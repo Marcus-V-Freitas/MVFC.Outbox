@@ -40,7 +40,7 @@ public sealed class OutboxDispatcherTests
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => !x.IsCancellationRequested))
             .Returns(new ValueTask(confirmation.Task));
         _store.CompleteAsync(message.Id, message.LeaseToken!.Value, _clock.Now.UtcDateTime,
-            _clock.Now.UtcDateTime + _options.ProcessedRetention, TestContext.Current.CancellationToken).Returns(true);
+            _clock.Now.UtcDateTime + _options.ProcessedRetention, Arg.Any<CancellationToken>()).Returns(true);
 
         // Act
         var dispatch = Create().DispatchAsync(cancellationToken: TestContext.Current.CancellationToken).AsTask();
@@ -64,7 +64,7 @@ public sealed class OutboxDispatcherTests
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => !x.IsCancellationRequested))
             .Returns(_ => ValueTask.FromException(new InvalidOperationException("physical-topic-must-not-be-stored")));
         _store.FailAsync(message.Id, message.LeaseToken!.Value, _clock.Now.UtcDateTime,
-            Arg.Is<DateTime>(x => x > _clock.Now.UtcDateTime), nameof(InvalidOperationException), exhausted, TestContext.Current.CancellationToken)
+            Arg.Is<DateTime>(x => x > _clock.Now.UtcDateTime), nameof(InvalidOperationException), exhausted, Arg.Any<CancellationToken>())
             .Returns(true);
 
         // Act
@@ -87,7 +87,7 @@ public sealed class OutboxDispatcherTests
             .Returns(_ => ValueTask.FromException(exception));
         _store.FailAsync(message.Id, message.LeaseToken!.Value, _clock.Now.UtcDateTime,
             Arg.Is<DateTime>(retry => retry > _clock.Now.UtcDateTime), nameof(InvalidOperationException), false,
-            TestContext.Current.CancellationToken).Returns(true);
+            Arg.Any<CancellationToken>()).Returns(true);
         OutboxDispatcher dispatcher = new(_store, _transport, _options, _clock,
             new(_options, new Random(123)), logger);
 
@@ -116,7 +116,7 @@ public sealed class OutboxDispatcherTests
         var message = ArrangeClaim();
         _options.Topics.Clear();
         _store.FailAsync(message.Id, message.LeaseToken!.Value, _clock.Now.UtcDateTime,
-            Arg.Is<DateTime>(x => x > _clock.Now.UtcDateTime), "TopicMappingMissing", true, TestContext.Current.CancellationToken).Returns(true);
+            Arg.Is<DateTime>(x => x > _clock.Now.UtcDateTime), "TopicMappingMissing", true, Arg.Any<CancellationToken>()).Returns(true);
 
         // Act
         var result = await Create().DispatchAsync(cancellationToken: TestContext.Current.CancellationToken);
@@ -180,7 +180,7 @@ public sealed class OutboxDispatcherTests
         message.DestinationKind = OutboxDestinationKind.Handler;
         _options.HandlerRoutes.Add(message.TopicId, message.MessageType);
         _store.FailAsync(message.Id, message.LeaseToken!.Value, _clock.Now.UtcDateTime,
-            Arg.Is<DateTime>(x => x > _clock.Now.UtcDateTime), "HandlerMappingMissing", true, TestContext.Current.CancellationToken)
+            Arg.Is<DateTime>(x => x > _clock.Now.UtcDateTime), "HandlerMappingMissing", true, Arg.Any<CancellationToken>())
             .Returns(true);
 
         // Act
@@ -206,7 +206,7 @@ public sealed class OutboxDispatcherTests
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => x.CanBeCanceled))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
         _store.FailAsync(message.Id, message.LeaseToken.Value, clock.Now.UtcDateTime,
-            Arg.Is<DateTime>(x => x > clock.Now.UtcDateTime), nameof(TaskCanceledException), false, stopping.Token).Returns(true);
+            Arg.Is<DateTime>(x => x > clock.Now.UtcDateTime), nameof(TaskCanceledException), false, Arg.Any<CancellationToken>()).Returns(true);
         OutboxDispatcher dispatcher = new(_store, _transport, _options, clock,
             new(_options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
 
