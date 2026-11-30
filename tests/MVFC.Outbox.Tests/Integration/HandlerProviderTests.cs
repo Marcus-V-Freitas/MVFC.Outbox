@@ -25,7 +25,9 @@ public sealed class HandlerProviderTests(InfrastructureFixture fixture)
         var route = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
         await harness.Services.GetRequiredService<IOutboxPublisher>()
             .For(entity).ToHandler(route).WithMessageIds(id).EnqueueAsync(token);
-        if (kind != StoreKind.MongoDriver) await harness.Context.SaveChangesAsync(token);
+
+        if (kind != StoreKind.MongoDriver)
+            await harness.Context.SaveChangesAsync(token);
 
         // Act
         await using var worker = harness.NewScope();

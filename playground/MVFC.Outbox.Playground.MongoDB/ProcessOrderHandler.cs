@@ -15,6 +15,7 @@ public sealed class ProcessOrderHandler(IMongoClient client, MongoOutboxOptions 
         session.StartTransaction();
 
         var receipts = database.GetCollection<HandledMessage>("handled_messages");
+
         if (await receipts.Find(session, message => message.Id == context.MessageId).AnyAsync(cancellationToken))
         {
             return;

@@ -11,9 +11,11 @@
 
 [Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md)
 
-Contratos, builders de DI, publicação de fotografias de entidades, backoff, backoffice e worker da Outbox.
+Fornece contratos e builders de DI para publicar cópias das entidades (snapshots), agendar retries, administrar mensagens pelo backoffice e executar o worker da Outbox.
 
 Suporta .NET 10 e .NET 11.
+
+Os provedores integrados usam o contrato opcional `IOutboxExecutionStore` para renovar automaticamente as reservas de mensagens (leases) e tentar gravar resultados de forma isolada, com um limite de tentativas. O worker processa mensagens em posições de execução independentes (slots) e executa a manutenção separadamente. Ele pode confirmar trabalhos concluídos durante o encerramento. Provedores customizados sem essa capacidade mantêm o fluxo anterior. Veja [configuração da execução, limites do cancelamento e deploy misto](../../EXECUTION.pt-BR.md). Retenção e TTL nativo MongoDB permanecem inalterados.
 
 ```sh
 dotnet add package MVFC.Outbox
@@ -36,7 +38,7 @@ dotnet add package MVFC.Outbox
 
 ## Configuração e uso
 
-Os trechos usam os serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host e resolva `IOutboxPublisher` e o contexto/sessão de banco no mesmo escopo DI.
+Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o contexto/sessão de banco no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using MVFC.Outbox.DependencyInjection;
@@ -62,7 +64,7 @@ Combine `MVFC.Outbox` com um provedor de persistência (o exemplo usa `MVFC.Outb
 
 ### Múltiplos destinos, override de projeto e atributos customizados
 
-`OutboxMessageBuilder` é imutável. `.To(...)` e `.ToHandler(...)` aceitam `params IEnumerable<Guid>`:
+`OutboxMessageBuilder` é imutável: cada chamada de configuração retorna um novo builder. `.To(...)` e `.ToHandler(...)` aceitam `params IEnumerable<Guid>`:
 
 ```csharp
 var createdTopic = Guid.Parse("78214bd7-451a-4896-88be-08d7fcfdc32a");
@@ -141,14 +143,14 @@ public sealed record Order(Guid Id, decimal Total);
 
 ## Administração (Backoffice)
 
-Resolva `OutboxAdministration` para consultar falhas e reenfileirar mensagens após corrigir o problema raiz:
+Obtenha `OutboxAdministration` por DI para consultar falhas e reenfileirar mensagens após corrigir sua causa:
 
 ```csharp
 var errors = await administration.GetErrorsAsync(100, ct);
 var requeued = await administration.RequeueAsync(messageId, ct);
 ```
 
-`RequeueAsync` aceita registros `Error` sem lease ativo e reinicia `Attempts`, `IsTerminal`, agendamento, tempo de fila e `LastErrorCode`, preservando identidade, payload, destino e prioridade.
+`RequeueAsync` aceita registros `Error` sem lease ativo. Ele reinicia `Attempts`, `IsTerminal`, agendamento, tempo de fila e `LastErrorCode`. A identidade, o payload, o destino e a prioridade são preservados.
 
 ## Campos do registro da Outbox
 
@@ -157,31 +159,31 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 | `Id`, `TopicId` | ID estável da mensagem e GUID lógico do destino |
 | `AggregateId`, `AggregateType`, `MessageType` | Identidade da entidade e alias estável, independente de nomes de assembly CLR |
 | `DestinationKind` | `Transport = 0` ou `Handler = 1`; persiste a escolha sem fallback |
-| `ProjectId`, `AttributesJson` | Override opcional de projeto e snapshot JSON dos atributos customizados |
-| `Payload`, `SchemaVersion` | Snapshot JSON da entidade e versão do schema do envelope (atualmente `1`) |
+| `ProjectId`, `AttributesJson` | Projeto opcional para esta publicação e cópia JSON dos atributos customizados |
+| `Payload`, `SchemaVersion` | Cópia JSON da entidade e versão do schema do envelope (atualmente `1`) |
 | `Status`, `Attempts`, `IsTerminal`, `LastErrorCode` | Ciclo de vida numérico (`Pending = 0`, `Error = 1`, `Processed = 2`), contagem e classificação sanitizada do erro |
-| `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Ordenação de seleção e agendamento exponencial com jitter |
+| `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Ordem de seleção e agendamento de retries com atraso exponencial e variação aleatória (jitter) |
 | `LeaseToken`, `LeaseUntilUtc`, `Version` | Reserva exclusiva e concorrência otimista |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Conclusão no destino e retenção do registro processado |
 
 ## Timeouts e encerramento
 
-`PublishTimeout` e `HandlerTimeout` cancelam o token da mensagem, independentemente do token de encerramento do worker. Um timeout individual não encerra o worker. Uma operação cancelada pode ser reagendada após a gravação do resultado com lease válido; o shutdown deixa o trabalho não confirmado recuperável após a expiração do lease.
+`PublishTimeout` e `HandlerTimeout` cancelam apenas o token da mensagem, independentemente do token de encerramento do worker. O timeout de uma mensagem não encerra o worker. Antes de reagendar uma operação cancelada, seu resultado precisa ser gravado com um lease válido. Durante o encerramento do host, o trabalho não confirmado continua recuperável após a expiração do lease.
 
-O dispatcher aguarda todas as operações já iniciadas antes de sair da janela de processamento, inclusive quando o shutdown interrompe a confirmação de resultados. Novas reservas param quando o token do host é cancelado. O prazo de encerramento do host e o término forçado do processo continuam sendo limites externos para a conclusão graciosa.
+O dispatcher aguarda as operações já iniciadas antes de sair da janela de processamento. Isso também vale quando o encerramento interrompe a confirmação dos resultados. Ele para de reservar novas mensagens quando o token do host é cancelado. A conclusão ainda depende do prazo de encerramento do host e de o processo não ser terminado à força.
 
-O cancelamento é cooperativo: handlers precisam propagar o token recebido às operações de I/O. A API de envio inline do Wolverine não expõe cancelamento para um envio já iniciado; por isso, a biblioteca aguarda seu término real. Configure timeouts adequados no cliente subjacente. Um timeout não comprova falha ou rollback de um efeito externo. Mantenha os efeitos idempotentes pelo ID estável da mensagem, especialmente quando a execução puder ultrapassar o lease.
+O cancelamento é cooperativo: handlers precisam passar o token recebido às operações de I/O. A API de envio inline do Wolverine não permite cancelar um envio já iniciado; por isso, a biblioteca aguarda sua conclusão. Configure timeouts adequados no cliente de transporte. Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
 
 ## Requisitos
 
-- Aplicação consumidora direcionada a .NET 10 ou .NET 11.
+- Aplicação com .NET 10 ou .NET 11 como target.
 - Host .NET com injeção de dependência e um provedor de persistência. Configure um transporte para publicar em tópicos ou registre handlers tipados para processamento local.
-- Para desenvolver, executar o playground ou os testes de integração: SDK .NET 11 conforme [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências são centralizadas em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 
-Distribuído sob a **Apache License 2.0**. O texto completo, incluindo permissões, condições de redistribuição e limitações de garantia e responsabilidade, está em [LICENSE](../../LICENSE).
+Distribuído sob a **Apache License 2.0**. Consulte as permissões, condições de redistribuição e limites de garantia e responsabilidade em [LICENSE](../../LICENSE).

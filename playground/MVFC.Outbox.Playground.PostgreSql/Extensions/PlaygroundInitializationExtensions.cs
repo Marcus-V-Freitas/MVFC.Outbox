@@ -1,8 +1,6 @@
 using MVFC.Outbox.Diagnostics;
 using OpenTelemetry;
-using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
 using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.DependencyInjection;
 using MVFC.Outbox.GcpPubSub;
@@ -31,8 +29,10 @@ public static class PlaygroundInitializationExtensions
             .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
             .WithMetrics(metrics => metrics.AddMeter(OutboxTelemetry.SourceName))
             .WithTracing(traces => traces.AddSource(OutboxTelemetry.SourceName));
+
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
             telemetry.UseOtlpExporter();
+
         builder.Services.AddOutbox(builder.Configuration, outbox =>
         {
 

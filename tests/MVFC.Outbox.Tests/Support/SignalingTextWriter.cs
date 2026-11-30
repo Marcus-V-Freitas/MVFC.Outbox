@@ -7,6 +7,7 @@ public sealed class SignalingTextWriter : StringWriter
     {
         if (value?.Contains("worker running.", StringComparison.OrdinalIgnoreCase) == true)
             Started.TrySetResult();
+
         return base.WriteLineAsync(value);
     }
 }

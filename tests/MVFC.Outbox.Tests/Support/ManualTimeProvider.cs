@@ -11,7 +11,7 @@ public sealed class ManualTimeProvider : TimeProvider
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         DueTimes.Add(dueTime);
-        ManualTimer timer = new(callback, state);
+        ManualTimer timer = new(callback, state, dueTime);
         _timers.Writer.TryWrite(timer);
         return timer;
     }

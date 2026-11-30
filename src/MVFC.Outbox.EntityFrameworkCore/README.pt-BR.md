@@ -11,9 +11,9 @@
 
 [Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md)
 
-Modelo EF Core e adaptador compartilhado com concorrência otimista para armazenamento da Outbox.
+Fornece o modelo EF Core e o adaptador compartilhado de persistência da Outbox. Usa concorrência otimista para detectar atualizações conflitantes.
 
-Suporta .NET 10 e .NET 11. Ambos os alvos compartilham EF Core 10 para compatibilidade com o provedor MongoDB EF Core.
+Suporta .NET 10 e .NET 11. Os dois targets usam EF Core 10 para manter a compatibilidade com o provedor MongoDB EF Core.
 
 ```sh
 dotnet add package MVFC.Outbox.EntityFrameworkCore
@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.EntityFrameworkCore
 
 ## Configuração e uso
 
-Os trechos usam os serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` uma vez, mapeie `AddOutbox()` em `OnModelCreating` e resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo DI.
+Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` uma vez e mapeie `AddOutbox()` em `OnModelCreating`. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +57,7 @@ public sealed class OrderService(ApplicationDbContext database, IOutboxPublisher
 
 ## Provedores EF Core suportados
 
-Este pacote é a camada compartilhada; escolha um provedor concreto para registrar `IOutboxStore` e `IOutboxSchemaInitializer`:
+Este pacote fornece a camada compartilhada de persistência. Escolha um provedor de banco para registrar `IOutboxStore` e `IOutboxSchemaInitializer`:
 
 | Pacote provedor | Configuração do contexto | Builder da Outbox | Mapeamento no modelo |
 |---|---|---|---|
@@ -67,21 +67,21 @@ Este pacote é a camada compartilhada; escolha um provedor concreto para registr
 
 ## Fronteiras de transação e concorrência
 
-* **Escritas atômicas com o negócio:** os overloads genéricos (`Use*<TContext>`) adicionam as entidades `OutboxMessage` diretamente no seu `DbContext` registrado. `EnqueueAsync` retorna `OutboxWriteState.Staged`; somente `SaveChangesAsync` e o commit da transação confirmam a gravação.
+* **Escritas atômicas com o negócio:** os overloads com o tipo do seu contexto (`Use*<TContext>`) preparam entidades `OutboxMessage` no `DbContext` registrado. `EnqueueAsync` retorna `OutboxWriteState.Staged`. Chame `SaveChangesAsync` e confirme a transação para gravar os dados de negócio e as mensagens juntos.
 * **Overloads não genéricos:** registrar sem `<TContext>` usa um `DbContext` exclusivo da Outbox e não torna atômica uma escrita feita em outro contexto de negócio.
-* **Isolamento do relay:** as operações do worker (`ClaimAsync`, `CompleteAsync`, `FailAsync`) rodam em escopos DI separados e usam `Version` como token de concorrência otimista para impedir que dois workers reservem ou concluam o mesmo lease simultaneamente. Atualizações de estado no EF são sequenciais no contexto.
-* **Bancos existentes:** `IOutboxSchemaInitializer` cria estruturas e índices ausentes sem alterar tabelas não relacionadas nem adicionar novas colunas (`DestinationKind`, `ProjectId`, `AttributesJson`) a tabelas já existentes. Use migrations do EF Core para evoluir bancos existentes (`EnsureCreated` serve apenas para demos locais).
+* **Isolamento do relay:** as operações do worker (`ClaimAsync`, `CompleteAsync`, `FailAsync`) usam escopos DI separados. O campo `Version` detecta atualizações conflitantes (concorrência otimista), impedindo que dois workers reservem ou concluam o mesmo lease ao mesmo tempo. As atualizações de estado no EF continuam sequenciais dentro de cada contexto.
+* **Bancos existentes:** `IOutboxSchemaInitializer` cria estruturas e índices ausentes da Outbox. Ele não altera outras tabelas nem adiciona colunas (`DestinationKind`, `ProjectId`, `AttributesJson`) a tabelas existentes. Use migrations do EF Core para atualizar esses bancos. Use `EnsureCreated` apenas em demonstrações locais.
 
 ## Requisitos
 
-- Aplicação consumidora direcionada a .NET 10 ou .NET 11.
+- Aplicação com .NET 10 ou .NET 11 como target.
 - DbContext do EF Core com o mapeamento da Outbox e um provedor de banco compatível. Confirme os dados de negócio e os registros da Outbox no mesmo contexto e transação.
-- Para desenvolver, executar o playground ou os testes de integração: SDK .NET 11 conforme [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências são centralizadas em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 
-Distribuído sob a **Apache License 2.0**. O texto completo, incluindo permissões, condições de redistribuição e limitações de garantia e responsabilidade, está em [LICENSE](../../LICENSE).
+Distribuído sob a **Apache License 2.0**. Consulte as permissões, condições de redistribuição e limites de garantia e responsabilidade em [LICENSE](../../LICENSE).

@@ -19,6 +19,7 @@ public sealed class OutboxDispatcher
     private readonly RetryDelay retryDelay;
     private readonly ILogger<OutboxDispatcher> logger;
     private readonly OutboxMessageProcessor processor;
+    private readonly IServiceScopeFactory? scopes;
 
     public OutboxDispatcher(
         IOutboxStore store, IOutboxTransport transport, OutboxOptions options,
@@ -37,12 +38,17 @@ public sealed class OutboxDispatcher
         this.clock = clock;
         this.retryDelay = retryDelay;
         this.logger = logger;
+        this.scopes = scopes;
         processor = new(options, clock, logger, transport, handlers, scopes, store.GetType().Name);
     }
 
     public async ValueTask<OutboxDispatchResult> DispatchAsync(bool retriesFirst = false, CancellationToken cancellationToken = default)
     {
         using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.dispatch");
+
+        if (scopes is not null && store is IOutboxExecutionStore)
+            return await DispatchAvailableAsync(retriesFirst, options.MaxDegreeOfParallelism ?? options.BatchSize, options.BatchSize, cancellationToken).ConfigureAwait(false);
+
         var total = new OutboxDispatchResult(0, 0, 0, 0);
         var parallelism = options.MaxDegreeOfParallelism ?? options.BatchSize;
 
@@ -63,6 +69,70 @@ public sealed class OutboxDispatcher
         }
 
         return total;
+    }
+
+    internal ValueTask<OutboxDispatchResult> DispatchSingleAsync(bool retriesFirst, CancellationToken token) =>
+        DispatchAvailableAsync(retriesFirst, 1, 1, token);
+
+    private async ValueTask<OutboxDispatchResult> DispatchAvailableAsync(bool retriesFirst, int limit, int batchSize, CancellationToken token)
+    {
+        List<Task<OutboxDispatchResult>> active = [];
+        var claimed = 0;
+        var exhausted = false;
+        Exception? reservationFailure = null;
+        OutboxDispatchResult total = new(0, 0, 0, 0);
+        OutboxExecution execution = new(scopes!, options, clock, retryDelay, logger, processor);
+        while (active.Count > 0 || (!exhausted && claimed < batchSize && !token.IsCancellationRequested))
+        {
+            if (!exhausted && !token.IsCancellationRequested && claimed < batchSize && active.Count < limit)
+            {
+                var capacity = Math.Min(limit - active.Count, batchSize - claimed);
+                try
+                {
+                    var messages = await ClaimAvailableAsync(capacity, retriesFirst, token).ConfigureAwait(false);
+                    claimed += messages.Count;
+                    exhausted = messages.Count < capacity;
+                    foreach (var message in messages)
+                        active.Add(execution.RunAsync(message, token));
+                }
+                catch (Exception exception)
+                {
+                    reservationFailure = exception;
+                    exhausted = true;
+                }
+            }
+
+            if (active.Count == 0)
+                break;
+
+            var finished = await Task.WhenAny(active).ConfigureAwait(false);
+            active.Remove(finished);
+            var result = await finished.ConfigureAwait(false);
+            total = new(total.Claimed + result.Claimed, total.Published + result.Published,
+                total.Failed + result.Failed, total.LostLeases + result.LostLeases);
+        }
+
+        if (reservationFailure is not null)
+            ExceptionDispatchInfo.Capture(reservationFailure).Throw();
+
+        token.ThrowIfCancellationRequested();
+        return total;
+    }
+
+    private async ValueTask<IReadOnlyList<OutboxMessage>> ClaimAvailableAsync(int count, bool retriesFirst, CancellationToken token)
+    {
+        var started = Stopwatch.GetTimestamp();
+        IReadOnlyList<OutboxMessage> messages;
+        try
+        {
+            var claimScope = scopes!.CreateAsyncScope();
+            await using var disposal = claimScope.ConfigureAwait(false);
+            var claimStore = claimScope.ServiceProvider.GetRequiredService<IOutboxStore>();
+            messages = await claimStore.ClaimAsync(clock.GetUtcNow().UtcDateTime - options.ClockSkewTolerance,
+                options.LeaseDuration, count, retriesFirst, token).ConfigureAwait(false);
+        }
+        finally { RecordStoreDuration(started, "claim"); }
+        return messages;
     }
 
     private async ValueTask<IReadOnlyList<OutboxMessage>> ClaimAsync(int count, bool retriesFirst, CancellationToken token)

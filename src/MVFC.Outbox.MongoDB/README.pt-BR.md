@@ -11,7 +11,7 @@
 
 [Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md)
 
-Provedor MongoDB Driver da Outbox com lotes transacionais, reservas atômicas (`findOneAndUpdate`) e índices TTL.
+Grava mensagens da Outbox com o MongoDB Driver nativo. Suporta lotes transacionais, reservas atômicas de mensagens (`findOneAndUpdate`) e índices TTL.
 
 Suporta .NET 10 e .NET 11.
 
@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.MongoDB
 
 ## Configuração e uso
 
-Os trechos usam os serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host e resolva `IMongoClient`, `IOutboxPublisher` e `MongoOutboxSession` no **mesmo escopo DI**.
+Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IMongoClient`, `IOutboxPublisher` e `MongoOutboxSession` no **mesmo escopo de injeção de dependência (DI)**.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -68,14 +68,14 @@ public sealed class Order
 
 ## Transações e concorrência
 
-* **Sessão externa (`MongoOutboxSession`):** obtenha a sessão a partir do **mesmo `IMongoClient`** usado pela Outbox e registre-a no mesmo escopo DI. `EnqueueAsync` retorna `Staged`, faz rollback se o chamador abortar e exige que a sessão permaneça ativa para chamadas seguintes nesse escopo.
-* **Sem sessão externa:** `EnqueueAsync` insere todo o lote em sua própria transação MongoDB e retorna `Persisted` (sem atomicidade com gravações de negócio separadas).
+* **Sessão externa (`MongoOutboxSession`):** crie a sessão com o **mesmo `IMongoClient`** usado pela Outbox e associe-a ao mesmo escopo de injeção de dependência (DI). `EnqueueAsync` retorna `Staged`. Abortar a transação desfaz a gravação das mensagens. Mantenha a sessão associada ativa para as próximas chamadas de enfileiramento nesse escopo.
+* **Sem sessão externa:** `EnqueueAsync` grava todo o lote em sua própria transação MongoDB e retorna `Persisted`. Essa transação não inclui gravações de negócio feitas separadamente.
 * **Requisitos:** transações no MongoDB exigem **replica set ou cluster sharded**, e as coleções devem existir antes de iniciar a transação.
 * **Leases:** reservas usam `findOneAndUpdate` atômico, impedindo que workers concorrentes reservem a mesma mensagem.
 
 ## Inicialização de índices, TTL e coleções existentes
 
-Quando `AddOutbox(...UseMongoDB...)` estiver configurado, resolva `IOutboxSchemaInitializer` diretamente. Para uma etapa dedicada sem tópicos nem worker, use `AddMongoDBOutboxSchema`:
+Quando `AddOutbox(...UseMongoDB...)` estiver configurado, resolva `IOutboxSchemaInitializer` diretamente. Para inicializar o schema em uma etapa separada, sem configurar tópicos nem iniciar o worker, use `AddMongoDBOutboxSchema`:
 
 ```csharp
 using MVFC.Outbox.MongoDB;
@@ -91,7 +91,7 @@ await using var scope = provider.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().InitializeAsync(ct);
 ```
 
-* **Índices e TTL:** `InitializeAsync` cria a coleção e os índices de dispatch, busca por agregado, expiração de lease e um **índice TTL** em `ExpiresAtUtc` com `expireAfterSeconds: 0`. Apenas registros `Processed` recebem `ExpiresAtUtc`; a remoção pelo monitor TTL do MongoDB é assíncrona.
+* **Índices e TTL:** `InitializeAsync` cria a coleção e os índices para processamento, busca por agregado e expiração de lease. Também cria um **índice TTL** em `ExpiresAtUtc` com `expireAfterSeconds: 0`. Apenas registros `Processed` recebem `ExpiresAtUtc`. O monitor TTL do MongoDB remove os registros expirados de forma assíncrona.
 * **Coleções existentes:** documentos sem `ProjectId` ou `AttributesJson` continuam legíveis (roteamento padrão e sem atributos). Ao migrar documentos antigos que ainda não têm `DestinationKind` (`Transport = 0`, `Handler = 1`), atualize-os antes do deploy:
 
 ```javascript
@@ -103,14 +103,14 @@ db.outbox.updateMany(
 
 ## Requisitos
 
-- Aplicação consumidora direcionada a .NET 10 ou .NET 11.
+- Aplicação com .NET 10 ou .NET 11 como target.
 - Acesso ao MongoDB via MongoDB.Driver. A publicação transacional exige replica set ou cluster fragmentado; um servidor standalone não suporta essas transações.
-- Para desenvolver, executar o playground ou os testes de integração: SDK .NET 11 conforme [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências são centralizadas em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 
-Distribuído sob a **Apache License 2.0**. O texto completo, incluindo permissões, condições de redistribuição e limitações de garantia e responsabilidade, está em [LICENSE](../../LICENSE).
+Distribuído sob a **Apache License 2.0**. Consulte as permissões, condições de redistribuição e limites de garantia e responsabilidade em [LICENSE](../../LICENSE).

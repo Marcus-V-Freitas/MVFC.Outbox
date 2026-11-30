@@ -70,6 +70,7 @@ public sealed class ConfigurationTests
             x => x.Topics.Clear(), x => x.Topics = new Dictionary<Guid, string> { [Guid.Empty] = "topic" },
             x => x.Topics[TestData.TopicId] = " "
         ];
+        options.EnableLeaseRenewal = false;
         invalidate[scenario](options);
 
         // Act
@@ -203,12 +204,14 @@ public sealed class ConfigurationTests
 
         // Act
         var invalidSession = () => session.Enlist(handle);
+
         if (invalidField == 0)
             options.ConnectionString = "";
         else if (invalidField == 1)
             options.DatabaseName = "";
         else
             options.CollectionName = "";
+
         var invalidConnection = options.Validate;
 
         // Assert

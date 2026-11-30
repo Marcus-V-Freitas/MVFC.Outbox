@@ -38,7 +38,10 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
         async Task<bool> CompleteAsync(Guid id, Guid lease, DateTime now, DateTime expires, CancellationToken token)
         {
             var saved = await harness.Store.CompleteAsync(id, lease, now, expires, token);
-            if (id == fast.Id) confirmed.TrySetResult();
+
+            if (id == fast.Id)
+                confirmed.TrySetResult();
+
             return saved;
         }
         store.CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())

@@ -80,6 +80,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
             new TestOrder(Guid.NewGuid(), "BRL"),
             new TestOrder(Guid.NewGuid(), "BRL")
         ]).To(TestData.TopicId).EnqueueAsync(Token);
+
         if (kind is StoreKind.PostgreSql or StoreKind.MySql)
             await scope.ServiceProvider.GetRequiredService<OutboxDbContext>().SaveChangesAsync(Token);
         else if (kind == StoreKind.MongoEntityFramework)
@@ -89,6 +90,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
         var messages = await harness.ReadAsync();
         messages.Should().HaveCount(3);
         messages.Should().OnlyContain(x => x.AggregateType == "order" && x.Payload.Contains("BRL"));
+
         if (kind is StoreKind.PostgreSql or StoreKind.MySql)
             (await harness.Services.GetRequiredService<OutboxDbContext>().Messages.CountAsync(Token)).Should().Be(3);
         else if (kind == StoreKind.MongoEntityFramework)

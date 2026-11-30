@@ -131,6 +131,7 @@ public sealed class OutboxPublisher(
         {
             if (string.IsNullOrWhiteSpace(attribute.Key) || attribute.Value is null)
                 throw new ArgumentException("Attribute keys must be nonempty and values cannot be null.", nameof(request));
+
             if (attribute.Key is "outbox-message-id" or "outbox-topic-id" or "aggregate-id" or "aggregate-type" or "schema-version")
                 throw new ArgumentException("Custom attributes cannot overwrite Outbox metadata.", nameof(request));
         }

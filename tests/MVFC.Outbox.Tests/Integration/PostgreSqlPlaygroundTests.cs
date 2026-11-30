@@ -87,8 +87,10 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
         while (!stopping.Token.IsCancellationRequested)
         {
             var pendingMessages = await consumerClient.GetFromJsonAsync<OutboxMessage[]>("/outbox", stopping.Token);
+
             if (pendingMessages!.All(message => message.Status == OutboxStatus.Processed))
                 break;
+
             await Task.Delay(50, stopping.Token);
         }
 

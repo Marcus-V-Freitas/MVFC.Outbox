@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using System.Globalization;
 
 namespace MVFC.Outbox.EntityFrameworkCore;
 
@@ -27,9 +28,9 @@ public sealed class RelationalOutboxSchemaInitializer(
 
         foreach (var operation in indexOperations)
         {
-            var sql = string.Format(System.Globalization.CultureInfo.InvariantCulture, queries.IndexExistsSql, operation.Name);
+            var sql = string.Format(CultureInfo.InvariantCulture, queries.IndexExistsSql, operation.Name);
             var indexExists = await context.Database.SqlQueryRaw<int>(sql)
-                .SingleAsync(cancellationToken).ConfigureAwait(false);
+                                                    .SingleAsync(cancellationToken).ConfigureAwait(false);
 
             if (indexExists != 0)
             {

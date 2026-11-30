@@ -1,7 +1,8 @@
 namespace MVFC.Outbox.Tests.Support;
 
-public sealed class ManualTimer(TimerCallback callback, object? state) : ITimer
+public sealed class ManualTimer(TimerCallback callback, object? state, TimeSpan dueTime = default) : ITimer
 {
+    public TimeSpan DueTime { get; } = dueTime;
     private bool _disposed;
     public bool Change(TimeSpan dueTime, TimeSpan period) => !_disposed;
     public void Fire()

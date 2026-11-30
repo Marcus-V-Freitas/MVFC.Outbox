@@ -362,8 +362,10 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         var route = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
+
         if (scenario == 1)
             _options.HandlerRoutes.Add(route, "different-type");
+
         var request = new OutboxEnqueueRequest([TestData.Order()], [route])
         {
             DestinationKind = scenario == 2 ? (OutboxDestinationKind)99 : OutboxDestinationKind.Handler

@@ -55,11 +55,12 @@ public static class OutboxServiceCollectionExtensions
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.TryAddSingleton<Random>(Random.Shared);
         services.AddScoped<IOutboxPublisher, OutboxPublisher>();
-        services.AddSingleton(provider => new OutboxHandlerRegistry(provider.GetRequiredService<IServiceScopeFactory>(), builder.Handlers));
+        services.AddSingleton(provider => new OutboxHandlerRegistry(provider.GetRequiredService<IServiceScopeFactory>(), builder.Handlers,
+            provider.GetRequiredService<ILogger<OutboxHandlerRegistry>>()));
 
         services.AddScoped(provider => new OutboxDispatcher(
             provider.GetRequiredService<IOutboxStore>(),
-            provider.GetService<IOutboxTransport>(),
+            transport: null,
             provider.GetRequiredService<OutboxOptions>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<RetryDelay>(),
@@ -87,6 +88,7 @@ public static class OutboxServiceCollectionExtensions
         {
             if (!Guid.TryParse(topic.Key, out var topicId))
                 throw new ArgumentException("Each Outbox topic key must be a GUID.", nameof(configuration));
+
             options.Topics.Add(topicId, topic.Value ?? "");
         }
 

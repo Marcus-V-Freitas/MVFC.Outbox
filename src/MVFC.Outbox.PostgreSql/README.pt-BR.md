@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.PostgreSql
 
 ## Configuração e uso
 
-Os trechos usam os serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseNpgsql`, mapeie `model.AddOutbox()` em `OnModelCreating` e resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo DI.
+Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseNpgsql` e mapeie `model.AddOutbox()` em `OnModelCreating`. Resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -59,12 +59,12 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 public sealed record Order(Guid Id, decimal Total);
 ```
 
-* **Overload genérico vs não genérico:** `UsePostgreSql<ApplicationDbContext>(connection)` compartilha o `DbContext` e a transação da aplicação (`EnqueueAsync` retorna `Staged` e persiste no `SaveChangesAsync`/commit). O overload sem tipo (`UsePostgreSql(connection)`) usa um contexto exclusivo da Outbox e não participa automaticamente de outro contexto.
-* **Retenção:** registros processados são excluídos pelo worker `ConsumerProducer` em lotes limitados (`CleanupInterval`, `CleanupBatchSize`), apoiados pelo índice de expiração.
+* **Overload genérico vs não genérico:** `UsePostgreSql<ApplicationDbContext>(connection)` usa o `DbContext` e a transação da aplicação. `EnqueueAsync` retorna `Staged`; chame `SaveChangesAsync` e confirme a transação para gravar as mensagens. `UsePostgreSql(connection)`, sem o tipo do contexto, usa um contexto separado e exclusivo da Outbox. Ele não participa automaticamente da transação de outro contexto.
+* **Retenção:** o worker `ConsumerProducer` remove registros processados em lotes limitados (`CleanupInterval`, `CleanupBatchSize`). O índice de expiração auxilia essas consultas.
 
 ## Inicialização de schema e bancos existentes
 
-O banco de dados precisa já existir. Quando `AddOutbox(...UsePostgreSql...)` estiver configurado, resolva `IOutboxSchemaInitializer` diretamente. Para uma etapa dedicada de deploy sem tópicos nem worker, use `AddPostgreSqlOutboxSchema`:
+Crie o banco de dados antes de inicializar o schema da Outbox. Quando `AddOutbox(...UsePostgreSql...)` estiver configurado, resolva `IOutboxSchemaInitializer` diretamente. Para inicializar o schema em uma etapa separada de deploy, sem configurar tópicos nem iniciar o worker, use `AddPostgreSqlOutboxSchema`:
 
 ```csharp
 using MVFC.Outbox.PostgreSql;
@@ -75,7 +75,7 @@ await using var scope = provider.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().InitializeAsync(ct);
 ```
 
-* `InitializeAsync` é idempotente, cria a tabela `outbox` se ela não existir e repara índices ausentes (`ix_outbox_dispatch`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) sem alterar tabelas não relacionadas. Execute uma vez por etapa de deploy com credencial DDL.
+* `InitializeAsync` pode ser executado novamente com segurança (é idempotente). Ele cria a tabela `outbox` se necessário e adiciona os índices ausentes (`ix_outbox_dispatch`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) sem alterar outras tabelas. Execute uma vez por etapa de deploy com credenciais que permitam criar tabelas e índices (DDL).
 * **Bancos existentes:** `InitializeAsync` não adiciona colunas em tabelas já criadas. Antes de implantar versões com `DestinationKind` (`Transport = 0`, `Handler = 1`), `ProjectId` e `AttributesJson`, aplique uma migration revisada ou o DDL equivalente na sua tabela Outbox:
 
 ```sql
@@ -86,14 +86,14 @@ ALTER TABLE outbox ADD COLUMN "AttributesJson" text NULL;
 
 ## Requisitos
 
-- Aplicação consumidora direcionada a .NET 10 ou .NET 11.
+- Aplicação com .NET 10 ou .NET 11 como target.
 - Acesso a uma base PostgreSQL e contexto EF Core configurado com Npgsql. A inicialização do schema exige permissão para criar a tabela e os índices da Outbox; tabelas existentes precisam das migrações descritas acima.
-- Para desenvolver, executar o playground ou os testes de integração: SDK .NET 11 conforme [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências são centralizadas em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 
-Distribuído sob a **Apache License 2.0**. O texto completo, incluindo permissões, condições de redistribuição e limitações de garantia e responsabilidade, está em [LICENSE](../../LICENSE).
+Distribuído sob a **Apache License 2.0**. Consulte as permissões, condições de redistribuição e limites de garantia e responsabilidade em [LICENSE](../../LICENSE).

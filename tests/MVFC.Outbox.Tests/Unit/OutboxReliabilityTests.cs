@@ -52,7 +52,9 @@ public sealed class OutboxReliabilityTests
         transport.PublishAsync(slow, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
         transport.PublishAsync(fast, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ =>
         {
-            if (!cancelledDuringConfirmation) stopping.Cancel();
+            if (!cancelledDuringConfirmation)
+                stopping.Cancel();
+
             return ValueTask.CompletedTask;
         });
         store.CompleteAsync(fast.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
@@ -208,10 +210,10 @@ public sealed class OutboxReliabilityTests
         var result = await dispatch;
 
         // Assert
-        result.Failed.Should().Be(1);
+        result.Processed.Should().Be(1);
         endedBeforeOperation.Should().BeFalse();
         await transport.Received(1).PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await store.DidNotReceive().CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        await store.Received(1).CompleteAsync(message.Id, message.LeaseToken!.Value, Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -273,7 +275,7 @@ public sealed class OutboxReliabilityTests
         transport.PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
         store.FailAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
-            nameof(TaskCanceledException), false, Arg.Any<CancellationToken>()).Returns(true);
+            "ExecutionTimeout", false, Arg.Any<CancellationToken>()).Returns(true);
         OutboxDispatcher dispatcher = new(store, transport, options, time,
             new(options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
 

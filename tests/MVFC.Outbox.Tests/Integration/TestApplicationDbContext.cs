@@ -15,6 +15,7 @@ public sealed class TestApplicationDbContext(DbContextOptions<TestApplicationDbC
         var orders = modelBuilder.Entity<BusinessRecord>();
         orders.HasKey(x => x.Id);
         orders.Property(x => x.Id).HasMaxLength(128);
+
         if (Database.ProviderName == "MongoDB.EntityFrameworkCore")
         {
             messages.ToCollection("outbox");

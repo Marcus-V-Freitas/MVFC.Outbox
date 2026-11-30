@@ -6,8 +6,25 @@ using Microsoft.EntityFrameworkCore;
 namespace MVFC.Outbox.EntityFrameworkCore;
 
 /// <summary>Stages application writes; worker state transitions commit in their own scoped context.</summary>
-public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOutboxStore, IOutboxBacklogReader where TContext : DbContext
+public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOutboxStore, IOutboxBacklogReader, IOutboxExecutionStore where TContext : DbContext
 {
+    public bool SupportsCleanupBatching => context.Database.ProviderName != "MongoDB.EntityFrameworkCore";
+
+    public async ValueTask<bool> RenewAsync(Guid id, Guid leaseToken, DateTime nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken)
+    {
+        var message = await ReservedAsync(id, leaseToken, nowUtc, cancellationToken).ConfigureAwait(false);
+
+        if (message is null)
+            return false;
+
+        message.LeaseUntilUtc = nowUtc + leaseDuration;
+
+        return await SaveVersionAsync(message, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask<OutboxMessage?> ReadExecutionAsync(Guid id, CancellationToken cancellationToken) =>
+        await context.Set<OutboxMessage>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken).ConfigureAwait(false);
+
     public ValueTask<OutboxWriteState> StageAsync(IReadOnlyList<OutboxMessage> messages, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -32,6 +49,7 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
         {
             message.LeaseToken = Guid.NewGuid();
             message.LeaseUntilUtc = nowUtc + leaseDuration;
+
             if (await SaveVersionAsync(message, cancellationToken).ConfigureAwait(false))
             {
                 claimed.Add(message);
@@ -44,6 +62,7 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
     public async ValueTask<bool> CompleteAsync(Guid id, Guid leaseToken, DateTime nowUtc, DateTime expiresAtUtc, CancellationToken cancellationToken)
     {
         var message = await ReservedAsync(id, leaseToken, nowUtc, cancellationToken).ConfigureAwait(false);
+
         if (message is null)
             return false;
 
@@ -60,6 +79,7 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
     public async ValueTask<bool> FailAsync(Guid id, Guid leaseToken, DateTime nowUtc, DateTime nextAttemptAtUtc, string errorCode, bool terminal, CancellationToken cancellationToken)
     {
         var message = await ReservedAsync(id, leaseToken, nowUtc, cancellationToken).ConfigureAwait(false);
+
         if (message is null)
             return false;
 

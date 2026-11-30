@@ -4,6 +4,9 @@ namespace MVFC.Outbox.Diagnostics;
 
 internal static partial class OutboxLog
 {
+    [LoggerMessage(EventId = 1004, Level = LogLevel.Error, Message = "Outbox message {MessageId} finished, but disposing its execution scope failed. The execution result is preserved.")]
+    internal static partial void ScopeDisposalFailed(ILogger logger, Guid messageId, Exception exception);
+
     [LoggerMessage(EventId = 1001, Level = LogLevel.Warning, Message = "Outbox message {MessageId} for destination ID {TopicId} failed execution.")]
     internal static partial void PublicationFailed(ILogger logger, Guid messageId, Guid topicId, Exception exception);
 

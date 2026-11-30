@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.PostgreSql
 
 ## Configuration and usage
 
-Snippets use application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseNpgsql`, map `model.AddOutbox()` in `OnModelCreating`, and resolve `IOutboxPublisher` and `ApplicationDbContext` in the same DI scope.
+The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseNpgsql` and map `model.AddOutbox()` in `OnModelCreating`. Resolve `IOutboxPublisher` and `ApplicationDbContext` in the same dependency injection (DI) scope.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -59,12 +59,12 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 public sealed record Order(Guid Id, decimal Total);
 ```
 
-* **Generic vs non-generic overload:** `UsePostgreSql<ApplicationDbContext>(connection)` shares your application's `DbContext` and transaction (`EnqueueAsync` returns `Staged` and persists on `SaveChangesAsync`/commit). The non-generic `UsePostgreSql(connection)` uses an isolated Outbox-only context and does not automatically join another context's transaction.
-* **Retention:** processed records are deleted by the `ConsumerProducer` worker in bounded batches (`CleanupInterval`, `CleanupBatchSize`), supported by the expiration index.
+* **Generic vs non-generic overload:** `UsePostgreSql<ApplicationDbContext>(connection)` uses your application's `DbContext` and transaction. `EnqueueAsync` returns `Staged`; call `SaveChangesAsync` and commit to save the messages. `UsePostgreSql(connection)`, without a context type, uses a separate Outbox-only context. It does not automatically join another context's transaction.
+* **Retention:** the `ConsumerProducer` worker removes processed records in limited batches (`CleanupInterval`, `CleanupBatchSize`). The expiration index supports these queries.
 
 ## Schema initialization and existing databases
 
-The database must already exist. When `AddOutbox(...UsePostgreSql...)` is registered, resolve `IOutboxSchemaInitializer` directly. For a dedicated deployment step without topics or a worker, use `AddPostgreSqlOutboxSchema`:
+Create the database before initializing the Outbox schema. When `AddOutbox(...UsePostgreSql...)` is registered, resolve `IOutboxSchemaInitializer` directly. To initialize the schema in a separate deployment step, without configuring topics or starting a worker, use `AddPostgreSqlOutboxSchema`:
 
 ```csharp
 using MVFC.Outbox.PostgreSql;
@@ -75,7 +75,7 @@ await using var scope = provider.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().InitializeAsync(ct);
 ```
 
-* `InitializeAsync` is idempotent, creates the `outbox` table if missing, and repairs missing indexes (`ix_outbox_dispatch`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) without modifying unrelated tables. Run it once per deployment step using a DDL-capable identity.
+* `InitializeAsync` can run repeatedly (it is idempotent). It creates the `outbox` table if needed and adds missing indexes (`ix_outbox_dispatch`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) without changing other tables. Run it once per deployment step with credentials that allow creating tables and indexes (DDL).
 * **Existing databases:** `InitializeAsync` does not add columns to an existing table. Before deploying versions with `DestinationKind` (`Transport = 0`, `Handler = 1`), `ProjectId` and `AttributesJson`, apply a reviewed EF migration or equivalent DDL on your Outbox table:
 
 ```sql
@@ -86,14 +86,14 @@ ALTER TABLE outbox ADD COLUMN "AttributesJson" text NULL;
 
 ## Requirements
 
-- A consumer application targeting .NET 10 or .NET 11.
+- An application targeting .NET 10 or .NET 11.
 - Access to a PostgreSQL database and an EF Core context configured with Npgsql. Schema initialization needs permission to create the Outbox table and indexes; existing tables require the migrations described above.
-- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 
-Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for all terms: permissions, redistribution conditions, and limits on warranty and liability.

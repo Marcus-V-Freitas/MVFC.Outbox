@@ -11,9 +11,11 @@
 
 [Main guide](../../README.md) · [Playground](../../playground/README.md)
 
-Contracts, declarative DI builders, entity snapshot publication, retry scheduling, backoffice administration and the Outbox worker.
+Provides contracts and declarative DI builders to publish saved copies of entities (snapshots), schedule retries, manage messages through backoffice and run the Outbox worker.
 
 Supports .NET 10 and .NET 11.
+
+Built-in stores use the optional `IOutboxExecutionStore` contract to renew message reservations (leases) automatically and retry saving results in isolation, with a limited number of attempts. The worker processes messages in independent slots and runs maintenance separately. It can confirm completed work during shutdown. Custom stores without this capability keep the previous execution flow. See [execution configuration, cancellation limits and mixed-version deployment](../../EXECUTION.md). Retention and native MongoDB TTL are unchanged.
 
 ```sh
 dotnet add package MVFC.Outbox
@@ -36,7 +38,7 @@ dotnet add package MVFC.Outbox
 
 ## Configuration and usage
 
-Snippets use application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host and resolve `IOutboxPublisher` and your database context/session in the same DI scope.
+The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your database context/session in the same dependency injection (DI) scope.
 
 ```csharp
 using MVFC.Outbox.DependencyInjection;
@@ -62,7 +64,7 @@ Combine `MVFC.Outbox` with a persistence provider (the example above uses `MVFC.
 
 ### Multiple destinations, project override, and custom attributes
 
-`OutboxMessageBuilder` is immutable. `.To(...)` and `.ToHandler(...)` accept `params IEnumerable<Guid>`:
+`OutboxMessageBuilder` is immutable: each configuration call returns a new builder. `.To(...)` and `.ToHandler(...)` accept `params IEnumerable<Guid>`:
 
 ```csharp
 var createdTopic = Guid.Parse("78214bd7-451a-4896-88be-08d7fcfdc32a");
@@ -141,14 +143,14 @@ public sealed record Order(Guid Id, decimal Total);
 
 ## Backoffice administration
 
-Resolve `OutboxAdministration` to inspect error records and requeue messages after fixing the root cause:
+Use `OutboxAdministration` from DI to inspect errors and requeue messages after fixing their cause:
 
 ```csharp
 var errors = await administration.GetErrorsAsync(100, ct);
 var requeued = await administration.RequeueAsync(messageId, ct);
 ```
 
-`RequeueAsync` accepts `Error` records without an active lease and resets `Attempts`, `IsTerminal`, scheduling, queue time and `LastErrorCode` while preserving identity, payload, destination kind, topic/route and priority.
+`RequeueAsync` accepts `Error` records that have no active lease. It resets `Attempts`, `IsTerminal`, scheduling, queue time and `LastErrorCode`. It preserves identity, payload, destination kind, topic/route and priority.
 
 ## Message record fields
 
@@ -157,31 +159,31 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 | `Id`, `TopicId` | Stable message ID and logical destination GUID |
 | `AggregateId`, `AggregateType`, `MessageType` | Entity identity and stable alias, independent of CLR assembly names |
 | `DestinationKind` | `Transport = 0` or `Handler = 1`; persists the choice without fallback |
-| `ProjectId`, `AttributesJson` | Optional project override and custom attributes JSON snapshot |
-| `Payload`, `SchemaVersion` | JSON snapshot and envelope schema version (currently `1`) |
+| `ProjectId`, `AttributesJson` | Optional project for this publication and a saved JSON copy of custom attributes |
+| `Payload`, `SchemaVersion` | Saved JSON copy of the entity and envelope schema version (currently `1`) |
 | `Status`, `Attempts`, `IsTerminal`, `LastErrorCode` | Numeric lifecycle (`Pending = 0`, `Error = 1`, `Processed = 2`), failure count and sanitized error classification |
-| `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Selection and exponential jitter retry scheduling |
+| `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Selection order and retry scheduling with exponential delay and random variation (jitter) |
 | `LeaseToken`, `LeaseUntilUtc`, `Version` | Exclusive reservation and optimistic concurrency |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Successful destination completion and processed-record retention |
 
 ## Timeouts and shutdown
 
-`PublishTimeout` and `HandlerTimeout` cancel the per-message token, independently of the worker's stopping token. An individual timeout does not stop the worker. A cancelled operation can be retried only after its outcome is recorded with a valid lease; host shutdown leaves unconfirmed work recoverable after lease expiration.
+`PublishTimeout` and `HandlerTimeout` cancel only the message's token, independently of the worker's stopping token. A message timeout does not stop the worker. Before retrying a cancelled operation, its result must be saved with a valid lease. During host shutdown, unconfirmed work remains recoverable after the lease expires.
 
-The dispatcher awaits all operations already started before leaving the processing window, including when shutdown interrupts result confirmation. New reservations stop when the host token is cancelled. The host's shutdown budget and forced process termination remain external limits on graceful completion.
+The dispatcher waits for operations that have already started before leaving the processing window. This also applies when shutdown interrupts result confirmation. It stops reserving new messages when the host token is cancelled. Completion still depends on the host's shutdown deadline and whether the process is forcibly terminated.
 
-Cancellation is cooperative: handlers must pass the supplied token to their I/O operations. Wolverine's inline sender API does not expose cancellation for an already-started send, so the library awaits its actual completion; configure appropriate timeouts in the underlying client. A timeout does not prove that an external effect failed or was rolled back. Keep effects idempotent using the stable message ID, especially when execution can exceed the lease.
+Cancellation is cooperative: handlers must pass the received token to their I/O operations. Wolverine's inline sender API cannot cancel a send that has already started, so the library waits for it to finish. Configure suitable timeouts in the transport client. A timeout does not prove that an external effect failed or was rolled back. Use the stable message ID to make effects idempotent, so repeating a message does not repeat its effect. This is especially necessary when execution can outlast the lease.
 
 ## Requirements
 
-- A consumer application targeting .NET 10 or .NET 11.
+- An application targeting .NET 10 or .NET 11.
 - A .NET host with dependency injection and a persistence provider. Configure a transport for topic publication or register typed handlers for local processing.
-- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 
-Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for all terms: permissions, redistribution conditions, and limits on warranty and liability.

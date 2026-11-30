@@ -11,7 +11,7 @@
 
 [Main guide](../../README.md) · [Playground](../../playground/README.md)
 
-GCP Pub/Sub transport for `MVFC.Outbox` through Wolverine and Google's native emulator detection.
+Publishes `MVFC.Outbox` messages to GCP Pub/Sub through Wolverine. Uses Google's native emulator detection.
 
 Supports .NET 10 and .NET 11.
 
@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.GcpPubSub
 
 ## Configuration and usage
 
-Snippets use application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host and resolve `IOutboxPublisher` and your `DbContext` in the same DI scope.
+The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -65,21 +65,21 @@ await database.SaveChangesAsync(ct);
 
 ## Emulator, credentials, and per-publication project overrides
 
-* **Emulator vs production:** locally, set `PUBSUB_EMULATOR_HOST=localhost:8085`. `EmulatorDetection.EmulatorOrProduction` targets the emulator when that variable is present and uses Application Default Credentials (ADC) in production. `AutoProvision = false` requires topics to exist beforehand.
-* **Per-publication project override:** calling `.WithProjectId("billing-project")` routes that publication through `GcpPubSubOutboxSender` to `"billing-project"` while keeping the physical topic name resolved from `Outbox:Topics[GUID]`, using the same configured credentials/emulator. Ensure the topic exists and permissions are granted in that project.
+* **Emulator vs production:** for local use, set `PUBSUB_EMULATOR_HOST=localhost:8085`. With `EmulatorDetection.EmulatorOrProduction`, this variable selects the emulator. Without it, the client uses production with Application Default Credentials (ADC). When `AutoProvision = false`, create the topics beforehand.
+* **Per-publication project override:** use `.WithProjectId("billing-project")` to send that publication to `"billing-project"` through `GcpPubSubOutboxSender`. The topic name still comes from `Outbox:Topics[GUID]`, and the configured credentials or emulator stay the same. Create the topic and grant publishing permissions in that project.
 * **Custom attributes & reserved headers:** every published message includes `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` and `schema-version`, plus any `.WithAttributes(...)` entries (which cannot overwrite those reserved keys).
-* **Delivery semantics & quotas:** `Processed` means broker acceptance, not consumer execution. Delivery is **at least once**; consumers must deduplicate using `outbox-message-id`. Keep `MaximumPayloadBytes` (default `1,000,000` UTF-8 bytes) small enough to accommodate Pub/Sub attribute overhead, and ensure `LeaseDuration` exceeds `PublishTimeout`.
+* **Delivery semantics & quotas:** `Processed` means the broker accepted the message; it does not mean a consumer processed it. Delivery is **at least once**. Consumers must use `outbox-message-id` to prevent duplicate effects. Set `MaximumPayloadBytes` (default `1,000,000` UTF-8 bytes) to leave room for Pub/Sub attributes, and keep `LeaseDuration` greater than `PublishTimeout`.
 
 ## Requirements
 
-- A consumer application targeting .NET 10 or .NET 11.
+- An application targeting .NET 10 or .NET 11.
 - A default Google Cloud project ID and GUID-to-topic mappings. In production, configure Application Default Credentials with access to publish to the destination topics. For the emulator, configure PUBSUB_EMULATOR_HOST and the native emulator detection mode.
-- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 
-Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for all terms: permissions, redistribution conditions, and limits on warranty and liability.

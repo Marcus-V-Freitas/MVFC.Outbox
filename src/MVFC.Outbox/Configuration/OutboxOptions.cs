@@ -18,6 +18,33 @@ public sealed class OutboxOptions
     /// <summary>Maximum concurrent message operations per dispatcher, without ordering guarantees. Defaults to null, using BatchSize; must be positive when set.</summary>
     public int? MaxDegreeOfParallelism { get; set; }
 
+    /// <summary>Automatic lease renewal on capable stores. Defaults to true; custom legacy stores retain lease-bounded execution.</summary>
+    public bool EnableLeaseRenewal { get; set; } = true;
+
+    /// <summary>Heartbeat interval. Null uses one third of LeaseDuration; must leave room for confirmation and clock skew.</summary>
+    public TimeSpan? LeaseRenewalInterval { get; set; }
+
+    /// <summary>Maximum supported relative UTC clock difference between replicas. Defaults to zero, requiring synchronized clocks; no absolute protection is claimed outside this bound.</summary>
+    public TimeSpan ClockSkewTolerance { get; set; } = TimeSpan.Zero;
+
+    /// <summary>Maximum persistence attempts for a definitive result and transient renewal recovery, without executing the message again. Defaults to 3.</summary>
+    public int ConfirmationRetryAttempts { get; set; } = 3;
+
+    /// <summary>Maximum time allowed for confirmation and renewal after admission stops. Defaults to 20 seconds; configure host and orchestrator shutdown budgets above this value.</summary>
+    public TimeSpan ShutdownDrainTimeout { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Ceiling for infrastructure backoff. Defaults to 30 seconds; must be at least PollInterval.</summary>
+    public TimeSpan InfrastructureBackoffMax { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Optional ceiling for idle polling. Null preserves fixed polling; must be at least PollInterval when configured.</summary>
+    public TimeSpan? IdlePollMax { get; set; }
+
+    /// <summary>Maximum cleanup batches per worker cycle. Defaults to 1; SQL applications can increase this without changing retention.</summary>
+    public int CleanupBatchesPerCycle { get; set; } = 1;
+
+    /// <summary>Optional code-configured execution exception classifier. Null preserves retryable exceptions; cancellation never proves absence of external effects.</summary>
+    public Func<Exception, OutboxFailureKind>? FailureClassifier { get; set; }
+
     /// <summary>Cooperative timeout for persisting a result and minimum lease margin reserved for that confirmation. Defaults to 10 seconds; must be positive.</summary>
     public TimeSpan ConfirmationTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
@@ -36,10 +63,10 @@ public sealed class OutboxOptions
     /// <summary>Number of fresh-first dispatch cycles before a retry-first cycle. Defaults to 4; must be positive.</summary>
     public int FreshBatchesBeforeRetry { get; set; } = 4;
 
-    /// <summary>Delay between worker cycles, including failed cycles. Defaults to 1 second; must be positive.</summary>
+    /// <summary>Minimum polling delay without progress and base for idle/infrastructure backoff. Healthy cycles with progress continue immediately. Defaults to 1 second; must be positive.</summary>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>Exclusive reservation duration. Defaults to 2 minutes; must exceed PublishTimeout plus ConfirmationTimeout, and HandlerTimeout plus ConfirmationTimeout when handlers are configured.</summary>
+    /// <summary>Exclusive reservation duration. Defaults to 2 minutes. Must fit renewal and confirmation margins; without renewal it must also exceed execution timeouts plus ConfirmationTimeout.</summary>
     public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Cooperative broker publication timeout per message. Defaults to 30 seconds; must be positive. Its cancellation does not cancel the worker token.</summary>
@@ -74,13 +101,13 @@ public sealed class OutboxOptions
         }
 
         if (BatchSize <= 0 || MaximumEnqueueBatchSize <= 0 || MaximumPayloadBytes <= 0 ||
-            MaximumAttempts <= 0 || FreshBatchesBeforeRetry <= 0 || CleanupBatchSize <= 0 || MaxDegreeOfParallelism is <= 0)
+            MaximumAttempts <= 0 || FreshBatchesBeforeRetry <= 0 || CleanupBatchSize <= 0 || MaxDegreeOfParallelism is <= 0 || ConfirmationRetryAttempts <= 0 || CleanupBatchesPerCycle <= 0)
         {
             throw new InvalidOperationException("Batch, payload and attempt limits must be positive.");
         }
 
         if (PollInterval <= TimeSpan.Zero || PublishTimeout <= TimeSpan.Zero ||
-            ConfirmationTimeout <= TimeSpan.Zero || LeaseDuration - PublishTimeout <= ConfirmationTimeout || InitialRetryDelay <= TimeSpan.Zero ||
+            ConfirmationTimeout <= TimeSpan.Zero || LeaseDuration <= ConfirmationTimeout || (!EnableLeaseRenewal && LeaseDuration - PublishTimeout <= ConfirmationTimeout) || InitialRetryDelay <= TimeSpan.Zero ||
             MaximumRetryDelay < InitialRetryDelay || ProcessedRetention <= TimeSpan.Zero ||
             CleanupInterval <= TimeSpan.Zero)
         {
@@ -90,9 +117,20 @@ public sealed class OutboxOptions
         if (BacklogSamplingInterval is { } sampling && sampling <= TimeSpan.Zero)
             throw new InvalidOperationException("BacklogSamplingInterval must be positive when configured.");
 
-        if (HandlerRoutes.Count > 0 && (HandlerTimeout <= TimeSpan.Zero || LeaseDuration - HandlerTimeout <= ConfirmationTimeout))
-        {
-            throw new InvalidOperationException("HandlerTimeout must be positive and shorter than LeaseDuration.");
-        }
+        ValidateExecution();
+    }
+
+    private void ValidateExecution()
+    {
+        if (HandlerRoutes.Count > 0 && (HandlerTimeout <= TimeSpan.Zero || (!EnableLeaseRenewal && LeaseDuration - HandlerTimeout <= ConfirmationTimeout)))
+            throw new InvalidOperationException("HandlerTimeout must be positive and shorter than LeaseDuration when renewal is disabled.");
+
+        var renewal = LeaseRenewalInterval ?? LeaseDuration / 3;
+
+        if (ClockSkewTolerance < TimeSpan.Zero || renewal <= TimeSpan.Zero ||
+            renewal + ConfirmationTimeout + ClockSkewTolerance * 2 >= LeaseDuration ||
+            ShutdownDrainTimeout <= TimeSpan.Zero || InfrastructureBackoffMax < PollInterval ||
+            IdlePollMax is { } idle && idle < PollInterval)
+            throw new InvalidOperationException("Configure positive drain and renewal budgets, sufficient lease margin, and polling/backoff ceilings no smaller than PollInterval.");
     }
 }

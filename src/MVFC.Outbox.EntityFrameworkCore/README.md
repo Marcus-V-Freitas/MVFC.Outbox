@@ -11,9 +11,9 @@
 
 [Main guide](../../README.md) · [Playground](../../playground/README.md)
 
-Shared EF Core model and optimistic concurrency adapter for Outbox storage.
+Provides the shared EF Core model and storage adapter for the Outbox. Uses optimistic concurrency to detect conflicting updates.
 
-Supports .NET 10 and .NET 11. Both framework targets share EF Core 10 to align with the MongoDB EF Core provider line.
+Supports .NET 10 and .NET 11. Both targets use EF Core 10 for compatibility with the MongoDB EF Core provider.
 
 ```sh
 dotnet add package MVFC.Outbox.EntityFrameworkCore
@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.EntityFrameworkCore
 
 ## Configuration and usage
 
-Snippets use application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once, map `AddOutbox()` in `OnModelCreating`, and resolve `IOutboxPublisher` and your `DbContext` in the same DI scope.
+The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`. Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -57,7 +57,7 @@ public sealed class OrderService(ApplicationDbContext database, IOutboxPublisher
 
 ## Supported EF Core providers
 
-This package is the shared storage layer; pick one concrete provider to register `IOutboxStore` and `IOutboxSchemaInitializer`:
+This package provides the shared storage layer. Choose a database provider to register `IOutboxStore` and `IOutboxSchemaInitializer`:
 
 | Provider package | Context configuration | Outbox builder | Model mapping |
 |---|---|---|---|
@@ -67,21 +67,21 @@ This package is the shared storage layer; pick one concrete provider to register
 
 ## Transaction boundaries and concurrency
 
-* **Atomic business writes:** generic provider overloads (`Use*<TContext>`) stage `OutboxMessage` entities directly into your registered `DbContext`. `EnqueueAsync` returns `OutboxWriteState.Staged`; only `SaveChangesAsync` and committing the transaction persist the work.
+* **Atomic business writes:** provider overloads with your context type (`Use*<TContext>`) prepare `OutboxMessage` entities in the registered `DbContext`. `EnqueueAsync` returns `OutboxWriteState.Staged`. Call `SaveChangesAsync` and commit the transaction to save the business data and messages together.
 * **Non-generic overloads:** registering without `<TContext>` uses a separate Outbox-only `DbContext` and cannot make writes in a separate business context atomic.
-* **Relay isolation:** worker relay operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes and use `Version` as an optimistic concurrency token so competing workers cannot claim or complete the same lease simultaneously. State updates remain sequential per context.
-* **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures/indexes without altering unrelated tables or adding new columns (`DestinationKind`, `ProjectId`, `AttributesJson`) to existing tables. Use EF Core migrations for existing databases (`EnsureCreated` is only for local demos).
+* **Relay isolation:** worker operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes. The `Version` field detects conflicting updates (optimistic concurrency), so competing workers cannot reserve or complete the same lease at the same time. State updates within each context remain sequential.
+* **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures and indexes. It does not change other tables or add columns (`DestinationKind`, `ProjectId`, `AttributesJson`) to existing tables. Use EF Core migrations to update existing databases. Use `EnsureCreated` only for local demos.
 
 ## Requirements
 
-- A consumer application targeting .NET 10 or .NET 11.
+- An application targeting .NET 10 or .NET 11.
 - An EF Core DbContext with the Outbox model mapping and a compatible database provider. Commit business changes and Outbox records through the same context and transaction.
-- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 
-Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for all terms: permissions, redistribution conditions, and limits on warranty and liability.

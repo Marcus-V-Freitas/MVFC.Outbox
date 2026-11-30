@@ -28,8 +28,10 @@ public static class PlaygroundInitializationExtensions
             .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
             .WithMetrics(metrics => metrics.AddMeter(OutboxTelemetry.SourceName))
             .WithTracing(traces => traces.AddSource(OutboxTelemetry.SourceName));
+
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
             telemetry.UseOtlpExporter();
+
         builder.Services.AddOutbox(builder.Configuration, outbox =>
         {
             var configuration = builder.Configuration;

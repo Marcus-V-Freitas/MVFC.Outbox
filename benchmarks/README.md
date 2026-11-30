@@ -1,13 +1,13 @@
 # Dispatch benchmarks
 
-Measures orchestration and managed allocations using an in-memory store and transport, with batches of 10 and 100 messages. Includes message creation in the fake store; it does not measure database, broker or network throughput.
+Measures dispatch coordination and managed memory allocations for batches of 10 and 100 messages. Uses an in-memory store and transport, and includes message creation in the fake store. It does not measure database, broker or network throughput.
 
 ## Results
 
 - [.NET 10 historical results](results/before/results/MVFC.Outbox.Benchmarks.DispatchBenchmarks-report-github.md): preserved unchanged, using `Dry` (one cold-start measurement).
 - [.NET 11 results](results/net11/results/MVFC.Outbox.Benchmarks.DispatchBenchmarks-report-github.md): `ShortRun`, three warmups and three measured iterations, using `InProcessEmitToolchain` on .NET 11.0.0.
 
-The jobs and code revisions differ; these results do not establish a runtime performance improvement or regression. The .NET 11 short run also has wide confidence intervals. Use equivalent jobs, source revisions and controlled environments for comparisons.
+The runs use different benchmark jobs and code revisions, so the results cannot show whether one runtime is faster or slower. The short .NET 11 run also has wide confidence intervals. For a reliable comparison, use equivalent jobs, the same source revision and controlled environments.
 
 ## Reproduce the .NET 11 run
 
@@ -15,6 +15,6 @@ The jobs and code revisions differ; these results do not establish a runtime per
 dotnet run --project benchmarks/MVFC.Outbox.Benchmarks/MVFC.Outbox.Benchmarks.csproj --configuration Release --framework net11.0 -- --filter '*' --job short --inProcess --artifacts benchmarks/results/net11
 ```
 
-Run from the repository root. BenchmarkDotNet 0.15.8 does not recognize .NET 11 in its external-process SDK validator (`GetRuntimeVersion not implemented for NotRecognized`); the official `--inProcess` toolchain runs on the actual .NET 11 host without that validator. This command does not execute or overwrite the historical .NET 10 run.
+Run from the repository root. BenchmarkDotNet 0.15.8 cannot validate the .NET 11 SDK for an external process (`GetRuntimeVersion not implemented for NotRecognized`). The official `--inProcess` toolchain runs on the actual .NET 11 host and skips that validator. This command does not run or overwrite the historical .NET 10 benchmark.
 
-The benchmark assembly carries `ExcludeFromCodeCoverage`; coverage filters and Codecov also exclude benchmark sources. Benchmark execution is separate from the Cake test pipeline.
+The benchmark assembly uses `ExcludeFromCodeCoverage`. Coverage filters and Codecov also exclude its sources. Benchmarks run separately from the Cake test pipeline.

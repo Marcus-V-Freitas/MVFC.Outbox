@@ -9,7 +9,7 @@
 
 [Playground](./playground/README.md) · [Build & tests](./CONTRIBUTING.md)
 
-Store a work intent in the same transaction as business data. After commit, route the message to **Pub/Sub** or a **typed C# handler**, according to its persisted destination.
+Save the message in the same transaction as the business data. After commit, the Outbox sends it to **Pub/Sub** or a **typed C# handler**, based on the destination saved with the message.
 
 | Call | Destination | Processed means |
 |---|---|---|
@@ -19,7 +19,7 @@ Store a work intent in the same transaction as business data. After commit, rout
 
 ## Architecture overview
 
-The application owns the business transaction; the library owns a small, explicit Outbox record and its delivery lifecycle. There is a single durable queue (the configured Outbox database).
+The application controls the business transaction. The library manages the Outbox record and each step of delivery. The configured Outbox database is the only persistent queue.
 
 ```mermaid
 flowchart TB
@@ -45,7 +45,7 @@ flowchart TB
 
 ## Where are topics and handlers configured?
 
-In **your application's appsettings**, loaded by its host and passed to `AddOutbox`. The playground has its own [appsettings.json](./playground/MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json).
+Configure them in **your application's appsettings**. The host loads these settings and passes them to `AddOutbox`. The playground has its own [appsettings.json](./playground/MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json).
 
 ```json
 {
@@ -70,7 +70,7 @@ In **your application's appsettings**, loaded by its host and passed to `AddOutb
 | `Outbox:Topics` | Logical topic identity | Physical Pub/Sub topic name | GUID only; physical name is resolved during publication |
 | `Outbox:HandlerRoutes` | Local route identity | Stable `MapAggregate` alias, here `order` | GUID and alias are persisted; handler CLR type is not |
 
-Equivalent standard-host environment settings:
+Equivalent environment variables when using the host's default configuration:
 
 ```text
 ConnectionStrings__Application=...
@@ -80,7 +80,7 @@ Outbox__HandlerRoutes__a6d21ecc-9cd9-4486-8174-e7f3cae7acb8=order
 
 ## Can I use my own DbContext?
 
-**Yes. Use it to commit business data and Outbox together.** Register your context and select the generic provider overload:
+**Yes. Use your context to commit business data and Outbox messages in the same transaction.** Register it and use the provider overload with your context type:
 
 ```csharp
 using MVFC.Outbox.DependencyInjection;
@@ -120,7 +120,7 @@ await publisher.For(order)
 await database.SaveChangesAsync(cancellationToken); // business data + task
 ```
 
-EF enqueue returns `Staged`. Without `SaveChangesAsync`/commit, the work is not committed. The worker uses a separate DI scope and only observes committed transactions. Non-generic provider overloads use an Outbox-only context; they cannot make writes in a different business context atomic.
+With EF, `EnqueueAsync` returns `Staged`: the messages are prepared in the context. Call `SaveChangesAsync` and commit the transaction to save them. The worker uses a separate DI scope and only reads committed transactions. Provider overloads without a context type use an Outbox-only context. They cannot save business data from another context in the same atomic operation.
 
 ## Which IDs should I use?
 
@@ -144,11 +144,11 @@ await publisher.ForEach(orders)
     .EnqueueAsync(cancellationToken);
 ```
 
-Explicit IDs must match the total number of generated messages (`entities × destinations`) and be nonempty/distinct within a batch. Multiple messages may share an `AggregateId`. Stable `MessageId` identifies redelivery; enqueueing an already persisted ID is not an upsert.
+Provide one explicit ID for each generated message (`entities × destinations`). IDs must be nonempty and unique within the batch. Messages can share an `AggregateId`. A stable `MessageId` identifies a message when it is delivered again. Enqueueing an ID that already exists does not insert or update it as an upsert.
 
 ## Multiple topics, project overrides, and custom attributes
 
-`OutboxMessageBuilder` is immutable. `.To(...)` and `.ToHandler(...)` accept one or more destination GUIDs (`params IEnumerable<Guid>`), and `WithProjectId` / `WithAttributes` customize metadata per operation:
+`OutboxMessageBuilder` is immutable: each configuration call returns a new builder. `.To(...)` and `.ToHandler(...)` accept one or more destination GUIDs (`params IEnumerable<Guid>`), and `WithProjectId` / `WithAttributes` customize metadata per operation:
 
 ```csharp
 using MVFC.Outbox.Publishing;
@@ -174,9 +174,9 @@ await publisher.For(order)
 
 Register `Handle<TMessage, THandler>()` after `MapAggregate` in the worker process. A producer can enqueue tasks without referencing handler implementations. Each execution receives a typed message, `MessageId`, `RouteId`, aggregate metadata, `Attempt`, `ProjectId`, `Attributes` and `CancellationToken` in its own DI scope.
 
-Configure `UseGcpPubSub` and use `.To(topicId)` for broker publication. Use `.ToHandler(routeId)` for local execution. Numeric `DestinationKind` (`Transport = 0`, `Handler = 1`) persists that decision: a missing route or handler parks a local task as a terminal error, never redirecting it to the broker.
+Configure `UseGcpPubSub` and use `.To(topicId)` for broker publication. Use `.ToHandler(routeId)` for local execution. Numeric `DestinationKind` (`Transport = 0`, `Handler = 1`) persists that decision: if a route or handler is missing, the local task receives a terminal error and is not sent to the broker.
 
-`ProducerOnly()` stores work. `ConsumerProducer()` also runs the relay and cleanup. Google's `EmulatorOrProduction` uses `PUBSUB_EMULATOR_HOST=localhost:8085`, otherwise production ADC. See the [Pub/Sub example](./playground/README.pubsub.md) and [MVFC.Outbox](./src/MVFC.Outbox/README.md) for a full handler example.
+`ProducerOnly()` stores work. `ConsumerProducer()` also runs the relay and cleanup. Google's `EmulatorOrProduction` selects the emulator with `PUBSUB_EMULATOR_HOST=localhost:8085`. Without that variable, it uses production with Application Default Credentials (ADC). See the [Pub/Sub example](./playground/README.pubsub.md) and [MVFC.Outbox](./src/MVFC.Outbox/README.md) for a full handler example.
 
 ## Delivery, state lifecycle, and retention
 
@@ -193,41 +193,54 @@ stateDiagram-v2
 ```
 
 * Numeric statuses: `Pending = 0`, `Error = 1`, `Processed = 2`.
-* Normally `Pending` precedes `Error`, ordered by priority descending, queue time ascending and ID. On reserved retry cycles, eligible `Error` records precede `Pending`.
-* Failures reset queue time and schedule a future attempt with exponential jitter (50%–100% of the bounded delay). Exhausted messages (`MaximumAttempts`) remain available for backoffice intervention.
-* Execution is **at least once**. Consumers and handlers must deduplicate using `MessageId` / `outbox-message-id`. The [sample handler](./playground/MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs) commits its business effect and idempotency receipt together.
+* Normally, `Pending` messages are selected before `Error` messages. Selection uses highest priority first, then oldest queue timestamp, then ID. In cycles reserved for retries, `Error` messages whose retry time has arrived are selected before `Pending`.
+* Failures reset the queue timestamp and schedule another attempt. The delay grows exponentially, with a random variation (jitter) between 50% and 100% of the capped delay. Messages that reach `MaximumAttempts` remain available for backoffice action.
+* Execution is **at least once**. Consumers and handlers must prevent duplicate effects using `MessageId` / `outbox-message-id`. The [sample handler](./playground/MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs) commits its business effect and idempotency receipt together.
 * MongoDB uses native TTL (`ExpiresAtUtc`, `expireAfterSeconds: 0`) for `Processed` records; SQL uses bounded worker cleanup.
+
+## Execution hardening
+
+See [execution, lease renewal, reconciliation, shutdown and mixed-version deployment](EXECUTION.md). TTL and retention rules are unchanged.
 
 ## Operations, defaults, and backoffice
 
-All 20 properties of [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) bind from the `Outbox` configuration section. The defaults below apply when a property is omitted.
+Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) in the `Outbox` section. `FailureClassifier` is configured only in C# code. The defaults below apply when you omit a property.
 
 | Setting | Default | Effect |
 |---|---|---|
 | `Mode` | `ProducerOnly` | Publishes to storage. `ConsumerProducer` also starts dispatch and cleanup. |
 | `Topics` | `{}` | Destination GUID → physical broker topic name. Only the GUID is persisted. |
 | `HandlerRoutes` | `{}` | Destination GUID → stable aggregate alias registered with `MapAggregate`, such as `order`. |
+| `EnableLeaseRenewal` | `true` | Automatically renews message reservations (leases) in compatible stores registered through DI. Legacy stores remain supported. |
+| `LeaseRenewalInterval` | `null` | `null` uses one third of `LeaseDuration`; only renews reservations that have not expired. |
+| `ClockSkewTolerance` | `00:00:00` | Nonnegative margin for UTC clock differences; keep host clocks synchronized. Claims subtract the margin from the current time; writes by the reservation owner add it. |
+| `ConfirmationRetryAttempts` | `3` | Maximum attempts to save the same execution result, without running the handler again. |
+| `ShutdownDrainTimeout` | `00:00:20` | Maximum wait for running work to finish during shutdown. Set longer shutdown limits in the host and orchestrator. |
+| `InfrastructureBackoffMax` | `00:00:30` | Maximum delay after infrastructure failures. The delay grows exponentially with random variation (jitter) and must be at least `PollInterval`. |
+| `IdlePollMax` | `null` | `null` keeps a fixed interval between checks when idle. If set, limits that interval and must be at least `PollInterval`. |
+| `CleanupBatchesPerCycle` | `1` | Maximum cleanup batches per SQL cycle; MongoDB keeps its current cleanup behavior. |
+| `FailureClassifier` | `null` | Optional C# delegate selecting transient, permanent or uncertain execution failures; not JSON configuration. |
 | `BatchSize` | `100` | Maximum messages reserved across all processing windows in a dispatch cycle. |
 | `MaxDegreeOfParallelism` | `null` | Maximum concurrent operations per dispatcher; `null` uses `BatchSize`. Does not guarantee ordering or limit concurrency across replicas. |
 | `ConfirmationTimeout` | `00:00:10` | Cooperative timeout for persisting the processing result; also reserves this margin within the lease. |
-| `BacklogSamplingInterval` | `null` | Backlog snapshot collection interval; `null` disables collection. Enable only one collector per shared store, including in `ProducerOnly` mode. |
+| `BacklogSamplingInterval` | `null` | Interval for measuring queued messages (backlog); `null` disables collection. Enable only one collector per shared store, including in `ProducerOnly` mode. |
 | `MaximumEnqueueBatchSize` | `1000` | Maximum messages (`entities × destinations`) accepted in one enqueue request. |
 | `MaximumPayloadBytes` | `1000000` | UTF-8 JSON payload bytes per message; broker metadata overhead is additional. |
 | `MaximumAttempts` | `10` | Persisted failures, including the first failure, before automatic retries stop. The message remains available for backoffice. |
-| `FreshBatchesBeforeRetry` | `4` | Fresh-first cycles before one retry-first cycle; retries must still be due. |
-| `PollInterval` | `00:00:01` | Delay between worker cycles, including failed cycles. |
-| `LeaseDuration` | `00:02:00` | Exclusive reservation duration. An abandoned reservation becomes eligible again after expiration. |
+| `FreshBatchesBeforeRetry` | `4` | Cycles that prioritize new messages before one cycle that prioritizes retries. Only retries whose scheduled time has arrived are eligible. |
+| `PollInterval` | `00:00:01` | Minimum delay when no work progresses; also the base delay after failures. Processing can continue immediately while making progress. |
+| `LeaseDuration` | `00:02:00` | Duration of the exclusive message reservation. If abandoned, the message can be reserved again after it expires. |
 | `PublishTimeout` | `00:00:30` | Cooperative broker publication timeout per message; does not cancel the worker token. |
 | `HandlerTimeout` | `00:00:30` | Cooperative custom-handler timeout per message; does not cancel the worker token. |
-| `InitialRetryDelay` | `00:00:05` | Initial exponential retry window. Jitter selects a delay between 50% and 100% of the window. |
+| `InitialRetryDelay` | `00:00:05` | Initial delay window for retries; it grows exponentially. A random variation (jitter) selects 50% to 100% of this window. |
 | `MaximumRetryDelay` | `00:15:00` | Upper bound for the exponential retry window, before jitter. |
 | `ProcessedRetention` | `7.00:00:00` | Retention of successfully processed messages, measured from completion. Does not expire pending or failed messages. |
 | `CleanupInterval` | `00:05:00` | Interval between worker cleanup sweeps for expired processed messages, across providers. |
 | `CleanupBatchSize` | `1000` | Maximum records deleted per worker cleanup sweep. MongoDB native TTL runs independently of this limit. |
 
-Counts and durations must be positive; nullable settings may be `null`. Use `hh:mm:ss` for durations and `d.hh:mm:ss` for days. `MaximumRetryDelay` must be at least `InitialRetryDelay`. Configure `LeaseDuration > PublishTimeout + ConfirmationTimeout`; when handler routes exist, also require `LeaseDuration > HandlerTimeout + ConfirmationTimeout`. Timeouts rely on the operation honoring cancellation; they cannot forcibly interrupt a handler or an in-flight operation that ignores its token.
+Counts and durations must be positive; nullable settings accept `null`. Use `hh:mm:ss` for durations and `d.hh:mm:ss` when including days. Set `MaximumRetryDelay` to at least `InitialRetryDelay`. If lease renewal is disabled, use `LeaseDuration > PublishTimeout + ConfirmationTimeout` and the equivalent margin for handlers. If renewal is enabled, use `renewal interval + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`. Timeouts depend on the operation honoring cancellation. They cannot force a handler or an operation to stop if it ignores its token.
 
-Complete `appsettings` example, matching the three playgrounds: `ProducerOnly` and five concurrent operations are explicit choices here; the library default for concurrency is `null`. At least one topic or handler route is required, with nonempty GUIDs and nonblank values.
+This complete `appsettings` example matches the three playgrounds. It explicitly selects `ProducerOnly` and five concurrent operations; the library's default concurrency setting is `null`. Configure at least one topic or handler route. GUIDs must be nonempty and values must not be blank.
 
 ```json
 {
@@ -235,6 +248,14 @@ Complete `appsettings` example, matching the three playgrounds: `ProducerOnly` a
     "Mode": "ProducerOnly",
     "BatchSize": 100,
     "MaxDegreeOfParallelism": 5,
+    "EnableLeaseRenewal": true,
+    "LeaseRenewalInterval": null,
+    "ClockSkewTolerance": "00:00:00",
+    "ConfirmationRetryAttempts": 3,
+    "ShutdownDrainTimeout": "00:00:20",
+    "InfrastructureBackoffMax": "00:00:30",
+    "IdlePollMax": null,
+    "CleanupBatchesPerCycle": 1,
     "ConfirmationTimeout": "00:00:10",
     "BacklogSamplingInterval": null,
     "MaximumEnqueueBatchSize": 1000,
@@ -279,10 +300,10 @@ var requeued = await administration.RequeueAsync(messageId, cancellationToken);
 ### Schema provisioning order
 
 1. Create the database and configure credentials.
-2. Resolve `IOutboxSchemaInitializer` in a DI scope and call `InitializeAsync` as a single deployment step (using a DDL-capable identity).
+2. Resolve `IOutboxSchemaInitializer` in a DI scope and call `InitializeAsync` in a single deployment step, with credentials that allow schema changes (DDL).
 3. Deploy producers and `ConsumerProducer` relay replicas.
 
-Each persistence package provides a standalone `Add*OutboxSchema` helper for dedicated deployment tasks without starting a worker; see each provider README below for details and SQL/MongoDB migration snippets.
+Each persistence package provides an `Add*OutboxSchema` helper to initialize the schema in a separate deployment task without starting a worker. See each provider README below for details and SQL/MongoDB migration examples.
 
 ## Core namespaces
 
@@ -325,22 +346,22 @@ Each package documents its configuration, schema initialization, migrations, exa
 
 ## Timeouts and shutdown
 
-`PublishTimeout` and `HandlerTimeout` cancel the per-message token, independently of the worker's stopping token. An individual timeout does not stop the worker. A cancelled operation can be retried only after its outcome is recorded with a valid lease; host shutdown leaves unconfirmed work recoverable after lease expiration.
+`PublishTimeout` and `HandlerTimeout` cancel only the message's token, independently of the worker's stopping token. A message timeout does not stop the worker. Before retrying a cancelled operation, its result must be saved with a valid lease. During host shutdown, unconfirmed work remains recoverable after the lease expires.
 
-The dispatcher awaits all operations already started before leaving the processing window, including when shutdown interrupts result confirmation. New reservations stop when the host token is cancelled. The host's shutdown budget and forced process termination remain external limits on graceful completion.
+The dispatcher waits for operations that have already started before leaving the processing window. This also applies when shutdown interrupts result confirmation. It stops reserving new messages when the host token is cancelled. Completion still depends on the host's shutdown deadline and whether the process is forcibly terminated.
 
-Cancellation is cooperative: handlers must pass the supplied token to their I/O operations. Wolverine's inline sender API does not expose cancellation for an already-started send, so the library awaits its actual completion; configure appropriate timeouts in the underlying client. A timeout does not prove that an external effect failed or was rolled back. Keep effects idempotent using the stable message ID, especially when execution can exceed the lease.
+Cancellation is cooperative: handlers must pass the received token to their I/O operations. Wolverine's inline sender API cannot cancel a send that has already started, so the library waits for it to finish. Configure suitable timeouts in the transport client. A timeout does not prove that an external effect failed or was rolled back. Use the stable message ID to make effects idempotent, so repeating a message does not repeat its effect. This is especially necessary when execution can outlast the lease.
 
 ## Requirements
 
-- A consumer application targeting .NET 10 or .NET 11.
+- An application targeting .NET 10 or .NET 11.
 - One persistence provider: MongoDB Driver, MongoDB EF Core, PostgreSQL or MySQL. Pub/Sub is required only for messaging destinations; custom handlers run within the application.
-- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](playground/README.md).
+- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](Directory.Packages.props).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](Directory.Packages.props).
 
 ## License
 
-Distributed under the **Apache License 2.0**. See [LICENSE](LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.
+Distributed under the **Apache License 2.0**. See [LICENSE](LICENSE) for all terms: permissions, redistribution conditions, and limits on warranty and liability.

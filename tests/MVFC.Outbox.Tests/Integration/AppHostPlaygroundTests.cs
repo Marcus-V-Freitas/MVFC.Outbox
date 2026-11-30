@@ -86,8 +86,10 @@ public sealed class AppHostPlaygroundTests
             while (!stopping.Token.IsCancellationRequested)
             {
                 var orders = await client.GetFromJsonAsync<ObservedOrder[]>("/orders", stopping.Token);
+
                 if (orders!.Single(order => order.Id == created!.Id).ProcessingCount == 1)
                     break;
+
                 await Task.Delay(100, stopping.Token);
             }
 
@@ -99,9 +101,11 @@ public sealed class AppHostPlaygroundTests
                 var deliveries = await subscriber.GetFromJsonAsync<Delivery[]>("/messages", stopping.Token);
                 var subscriptions = deliveries!.Where(delivery => delivery.Payload.Contains(created!.Id.ToString()))
                     .Select(delivery => delivery.Subscription).ToArray();
+
                 if (subscriptions.Any(subscription => subscription.EndsWith("/orders-created-observer", StringComparison.Ordinal)) &&
                     subscriptions.Any(subscription => subscription.EndsWith("/orders-audited-observer", StringComparison.Ordinal)))
                     break;
+
                 await Task.Delay(100, stopping.Token);
             }
 

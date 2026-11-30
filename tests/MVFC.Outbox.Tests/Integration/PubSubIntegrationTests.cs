@@ -231,8 +231,10 @@ public sealed class PubSubIntegrationTests(InfrastructureFixture fixture)
                 options.AutoProvision = autoProvision;
             });
         });
+
         if (!customSender)
             host.Services.RemoveAll<IWolverineOutboxSender>();
+
         var built = host.Build();
         using var scope = built.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<IMongoClient>().DropDatabase("outbox_pubsub", Token);

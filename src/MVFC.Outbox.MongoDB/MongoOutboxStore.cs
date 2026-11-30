@@ -5,7 +5,7 @@ using MongoDB.Driver;
 
 namespace MVFC.Outbox.MongoDB;
 
-public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader
+public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutboxExecutionStore
 {
     private readonly IMongoClient _client;
     private readonly MongoOutboxSession _session;
@@ -24,15 +24,27 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader
         _collection = client.GetDatabase(options.DatabaseName).GetCollection<OutboxMessage>(options.CollectionName);
     }
 
+    public async ValueTask<bool> RenewAsync(Guid id, Guid leaseToken, DateTime nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken)
+    {
+        var update = Builders<OutboxMessage>.Update.Set(x => x.LeaseUntilUtc, nowUtc + leaseDuration).Inc(x => x.Version, 1);
+        var result = await _collection.UpdateOneAsync(Reserved(id, leaseToken, nowUtc), update, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result.ModifiedCount == 1;
+    }
+
+    public async ValueTask<OutboxMessage?> ReadExecutionAsync(Guid id, CancellationToken cancellationToken) =>
+        await _collection.Find(x => x.Id == id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
     public async ValueTask<OutboxWriteState> StageAsync(IReadOnlyList<OutboxMessage> messages, CancellationToken cancellationToken)
     {
         if (_session.Current is { } enlisted)
         {
             if (!enlisted.IsInTransaction)
                 throw new InvalidOperationException("The enlisted MongoDB transaction is no longer active.");
+
             await _collection.InsertManyAsync(enlisted, messages, cancellationToken: cancellationToken).ConfigureAwait(false);
             return OutboxWriteState.Staged;
         }
+
         using var session = await _client.StartSessionAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         await session.WithTransactionAsync(async (transaction, token) =>
         {

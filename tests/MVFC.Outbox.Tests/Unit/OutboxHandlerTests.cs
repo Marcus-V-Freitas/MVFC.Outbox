@@ -192,14 +192,19 @@ public sealed class OutboxHandlerTests
         // Arrange
         await using var provider = Provider(handler: scenario != 0, transport: scenario != 4);
         var message = HandlerMessage();
+
         if (scenario == 1)
             message.TopicId = Guid.NewGuid();
+
         if (scenario == 2)
             message.MessageType = "unknown";
+
         if (scenario == 3)
             message.DestinationKind = (OutboxDestinationKind)99;
+
         if (scenario == 4)
             message.DestinationKind = OutboxDestinationKind.Transport;
+
         await StageAsync(provider, message);
 
         // Act
@@ -212,6 +217,7 @@ public sealed class OutboxHandlerTests
         error.LastErrorCode.Should().Be(code);
         error.IsTerminal.Should().BeTrue();
         provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
+
         if (scenario != 4)
             await provider.GetRequiredService<IOutboxTransport>().DidNotReceive().PublishAsync(
                 Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
@@ -280,7 +286,7 @@ public sealed class OutboxHandlerTests
         result.Failed.Should().Be(1);
         clock.DueTimes.Should().Contain(options.HandlerTimeout);
         var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
-        error.LastErrorCode.Should().Be(nameof(TaskCanceledException));
+        error.LastErrorCode.Should().Be("ExecutionTimeout");
         error.NextAttemptAtUtc.Should().BeAfter(clock.Now.UtcDateTime);
     }
 
@@ -293,6 +299,7 @@ public sealed class OutboxHandlerTests
         var options = TestData.Options();
         options.HandlerRoutes.Add(RouteId, "order");
         options.HandlerTimeout = nonpositive ? TimeSpan.Zero : options.LeaseDuration;
+        options.EnableLeaseRenewal = false;
 
         // Act
         var act = options.Validate;
@@ -313,8 +320,10 @@ public sealed class OutboxHandlerTests
 
         var name = Guid.NewGuid().ToString();
         services.AddDbContext<OutboxDbContext>(options => options.UseInMemoryDatabase(name));
+
         if (transport)
             services.AddSingleton(Substitute.For<IOutboxTransport>());
+
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Outbox:Topics:" + TestData.TopicId] = "orders-created",
@@ -325,10 +334,28 @@ public sealed class OutboxHandlerTests
             builder.ConsumerProducer()
                 .MapAggregate<TestOrder, Guid>(x => x.Id, "order")
                 .UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>();
+
             if (handler)
                 builder.Handle<TestOrder, ProbeHandler>();
         });
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    [Fact]
+    public async Task Should_preserve_success_when_the_handler_scope_disposal_fails()
+    {
+        // Arrange
+        await using var provider = Provider(transport: false);
+        provider.GetRequiredService<HandlerProbe>().ThrowOnDispose = true;
+        await StageAsync(provider, HandlerMessage());
+        await using var worker = provider.CreateAsyncScope();
+
+        // Act
+        var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
+
+        // Assert
+        result.Processed.Should().Be(1);
+        provider.GetRequiredService<HandlerProbe>().DisposedScopes.Should().ContainSingle();
     }
 
     private static OutboxMessage HandlerMessage()

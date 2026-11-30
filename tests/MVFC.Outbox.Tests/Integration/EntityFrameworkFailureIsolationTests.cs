@@ -58,6 +58,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
 
         // Act
         var act = async () => await ExecuteAsync(harness.Store, operation, first);
+
         if (failureKind == "Concurrency")
         {
             (await ExecuteAsync(harness.Store, operation, first)).Should().BeFalse();
@@ -66,9 +67,11 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
         {
             var thrown = await act.Should().ThrowAsync<Exception>();
             thrown.Which.Should().BeSameAs(failure);
+
             if (failureKind == "Cancellation")
                 ((OperationCanceledException)thrown.Which).CancellationToken.Should().Be(canceled.Token);
         }
+
         var failedState = harness.Context.Entry(first).State;
         var otherState = harness.Context.Entry(other).State;
         var completed = await harness.Store.CompleteAsync(second.Id, second.LeaseToken!.Value, Now, Now.AddDays(7), Token);
@@ -136,6 +139,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
 
         // Act
         var claim = async () => await harness.Store.ClaimAsync(Now, TimeSpan.FromMinutes(2), 3, false, Token);
+
         if (concurrency)
         {
             var claimed = await claim();
@@ -145,6 +149,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
         {
             (await claim.Should().ThrowAsync<DbUpdateException>()).Which.Should().BeSameAs(failure);
         }
+
         await harness.Context.SaveChangesAsync(Token);
         await using var verification = harness.NewScope();
         var persisted = await verification.ServiceProvider.GetRequiredService<TestApplicationDbContext>()
@@ -166,11 +171,13 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
     private static OutboxMessage PrepareMessage(string operation)
     {
         var message = TestData.Message();
+
         if (operation is "Complete" or "Fail")
         {
             message.LeaseToken = Guid.NewGuid();
             message.LeaseUntilUtc = Now.AddMinutes(2);
         }
+
         if (operation == "Requeue")
         {
             message.Status = OutboxStatus.Error;
@@ -178,6 +185,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
             message.IsTerminal = true;
             message.LastErrorCode = "previous failure";
         }
+
         return message;
     }
 

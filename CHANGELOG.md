@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-11-30
+
+### Compatibility
+
+- This is a major release because stricter timing validation can reject previously accepted configurations, worker execution scheduling changes, and cancellation diagnostics use new error codes. Review lease/confirmation margins and update backoffice filters to accept both historical `TaskCanceledException` and new `ExecutionTimeout`/`ExecutionStopped` records. Existing records are not rewritten; no schema migration is required and `IOutboxStore` signatures remain unchanged.
+
+### Added
+
+- Added the optional `IOutboxExecutionStore` contract with fenced lease renewal and untracked reconciliation reads for all four built-in persistence providers, without changing the schema or existing `IOutboxStore` signatures.
+- Added automatic per-acquisition heartbeat, bounded confirmation-only retries using fresh scopes, durable-state reconciliation after lost persistence responses, finite shutdown draining and configurable clock-skew margins.
+- Added optional execution-failure classification, adaptive idle polling, bounded infrastructure backoff and a configurable SQL cleanup batch budget.
+- Added deterministic execution/worker/configuration regressions and real-provider contracts for fencing, ABA, renewal, confirmation recovery, clock guards and frozen retention rules.
+- Validated with `dotnet cake`: 397 tests passed on .NET 11, with 100% line and branch coverage in all eight library packages, preserving the existing coverage configuration.
+- Added bilingual execution guides covering compatibility, mixed-version deployment, rollback, cancellation, idempotency, crash recovery and configuration limits.
+
+### Changed
+
+- Replaced the DI execution path's batch barrier with bounded sliding admission; execution, renewal and confirmation share one slot per message and independent contexts across messages.
+- Preserved definitive execution results when cancellation is signaled after success or scope disposal fails. Timeout/cancellation error codes are now `ExecutionTimeout` and `ExecutionStopped`; neither proves that an external effect did not occur.
+- Stopped admission on shutdown while allowing definitive confirmations with a separate drain budget. Noncooperative tasks retain their slots until actual completion, even after the host stops waiting.
+- Preserved the legacy path for custom stores without execution capabilities and directly constructed dispatchers. No distributed locks, new dependencies, benchmark changes, telemetry initiative, schema changes, TTL changes or retention-policy changes are included.
+- Retained MongoDB periodic cleanup and individual conditional persistence; removal of cleanup and bulk optimizations were not adopted without evidence of equivalent guarantees.
+
 ## [1.1.1] - 2026-11-29
 
 ### Fixed
@@ -60,6 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[2.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.0
 [1.1.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.1

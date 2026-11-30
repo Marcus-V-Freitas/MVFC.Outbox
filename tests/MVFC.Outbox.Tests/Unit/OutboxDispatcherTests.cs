@@ -59,8 +59,10 @@ public sealed class OutboxDispatcherTests
     {
         // Arrange
         var message = ArrangeClaim();
+
         if (exhausted)
             message.Attempts = _options.MaximumAttempts - 1;
+
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => !x.IsCancellationRequested))
             .Returns(_ => ValueTask.FromException(new InvalidOperationException("physical-topic-must-not-be-stored")));
         _store.FailAsync(message.Id, message.LeaseToken!.Value, _clock.Now.UtcDateTime,
@@ -133,6 +135,7 @@ public sealed class OutboxDispatcherTests
     {
         // Arrange
         var message = ArrangeClaim();
+
         if (failure)
             _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => !x.IsCancellationRequested))
                 .Returns(_ => ValueTask.FromException(new IOException()));
@@ -206,13 +209,14 @@ public sealed class OutboxDispatcherTests
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => x.CanBeCanceled))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
         _store.FailAsync(message.Id, message.LeaseToken.Value, clock.Now.UtcDateTime,
-            Arg.Is<DateTime>(x => x > clock.Now.UtcDateTime), nameof(TaskCanceledException), false, Arg.Any<CancellationToken>()).Returns(true);
+            Arg.Is<DateTime>(x => x > clock.Now.UtcDateTime), "ExecutionTimeout", false, Arg.Any<CancellationToken>()).Returns(true);
         OutboxDispatcher dispatcher = new(_store, _transport, _options, clock,
             new(_options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
 
         // Act
         var dispatch = dispatcher.DispatchAsync(cancellationToken: stopping.Token).AsTask();
         var timer = await clock.NextTimerAsync(TestContext.Current.CancellationToken);
+
         if (shutdown)
             stopping.Cancel();
         else
@@ -228,6 +232,7 @@ public sealed class OutboxDispatcherTests
         }
         else
             (await dispatch).Should().Be(new OutboxDispatchResult(1, 0, 1, 0));
+
         await _store.DidNotReceive().CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 }
