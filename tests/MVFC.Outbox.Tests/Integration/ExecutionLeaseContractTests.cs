@@ -60,7 +60,11 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
 
         // Act
         await worker.StartAsync(Token);
-        await NextHeartbeatAsync(clock, options.CleanupInterval);
+
+        HashSet<TimeSpan> pendingLoops = [options.PollInterval, options.CleanupInterval];
+        while (pendingLoops.Count > 0)
+            pendingLoops.Remove((await clock.NextTimerAsync(Token)).DueTime);
+
         await worker.StopAsync(Token);
         var saved = await harness.ReadAsync();
 
