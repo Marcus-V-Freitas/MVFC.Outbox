@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-11-30
+
+### Fixed
+
+- Isolated exceptions thrown by `FailureClassifier`: log the classifier failure and preserve the original execution failure with transient fallback, normal lease checks and persisted attempt limits.
+- Ignore `LeaseRenewalInterval` when renewal is disabled, while preserving fixed-lease timeout, confirmation, clock-skew and other execution validations.
+- Keep lease renewal recovery within `ConfirmationRetryAttempts`, with no extra attempt or retry delay after the limit is reached.
+- Wait for both polling and maintenance to become idle before stopping the worker in SQL cleanup contract tests, avoiding cancellation during an unrelated MySQL SSL connection.
+
+### Changed
+
+- Documented explicit per-replica parallelism and idle polling recommendations. Defaults remain unchanged pending workload measurements.
+- Replaced remaining `while (true)` test helpers with explicit wait conditions, preserving cancellation.
+
+### Validation
+
+- `dotnet cake`: 409 tests passed on .NET 11, with 100% line and branch coverage in all eight library packages. After the final test-helper edits, all 102 targeted execution and provider-contract tests also passed.
+
 ## [2.0.0] - 2026-11-30
 
 ### Compatibility
@@ -83,6 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[2.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.1
 [2.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.0
 [1.1.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.0

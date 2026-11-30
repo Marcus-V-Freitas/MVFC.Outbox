@@ -166,6 +166,36 @@ public sealed class ExecutionWorkerTests
     }
 
     [Fact]
+    public async Task Should_reset_idle_polling_after_processing_new_work()
+    {
+        // Arrange
+        await using ExecutionHarness harness = new();
+        harness.Options.MaxDegreeOfParallelism = 1;
+        harness.Options.IdlePollMax = TimeSpan.FromSeconds(4);
+        using OutboxWorker worker = new(harness.Provider.GetRequiredService<IServiceScopeFactory>(), harness.Options,
+            harness.Clock, NullLogger<OutboxWorker>.Instance);
+        await worker.StartAsync(Token);
+        for (var cycle = 0; cycle < 3; cycle++)
+        {
+            var idle = await harness.TimerAsync(due => due >= harness.Options.PollInterval && due <= harness.Options.IdlePollMax);
+            idle.Fire();
+        }
+        var waiting = await harness.TimerAsync(due => due >= harness.Options.PollInterval && due <= harness.Options.IdlePollMax);
+        var message = TestData.Message();
+        await harness.StageAsync(message);
+
+        // Act
+        waiting.Fire();
+        var resumed = await harness.TimerAsync(due => due >= harness.Options.PollInterval && due <= harness.Options.IdlePollMax);
+        await worker.StopAsync(Token);
+
+        // Assert
+        (await harness.ReadAsync(message.Id)).Status.Should().Be(OutboxStatus.Processed);
+        resumed.DueTime.Should().BeLessThanOrEqualTo(harness.Options.PollInterval * 2);
+        harness.Probe.Calls.Count(call => call == "claim").Should().Be(6);
+    }
+
+    [Fact]
     public async Task Should_limit_cleanup_batches_without_changing_retention_eligibility()
     {
         // Arrange

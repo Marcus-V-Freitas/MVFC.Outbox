@@ -21,7 +21,9 @@ dotnet add package MVFC.Outbox.MongoDB.EntityFrameworkCore
 
 ## Configuration and usage
 
-The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMongoDB` and map `model.AddOutbox().ToCollection("outbox")` in `OnModelCreating`. Use matching values for `ConnectionString`, `DatabaseName` and `CollectionName` in `UseMongoDB` and `UseMongoDBEntityFramework`.
+The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMongoDB` and map `model.AddOutbox().ToCollection("outbox")` in `OnModelCreating`.
+
+Use matching values for `ConnectionString`, `DatabaseName` and `CollectionName` in `UseMongoDB` and `UseMongoDBEntityFramework`.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -66,8 +68,11 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 public sealed record Order(Guid Id, decimal Total);
 ```
 
-* **Runtime & transactions:** reads and writes use the shared EF Core adapter. The `Version` field detects conflicting updates through optimistic concurrency. `EnqueueAsync` returns `Staged`; call `SaveChangesAsync` and commit the transaction to save the messages. MongoDB transactions require a **replica set or sharded cluster**.
-* **Non-generic overload:** `UseMongoDBEntityFramework(mongo => ...)` creates a separate Outbox-only `DbContext` and does not share transactions with another business context.
+* **Runtime & transactions:** reads and writes use the shared EF Core adapter. The `Version` field detects conflicting updates through optimistic concurrency. `EnqueueAsync` returns `Staged`; call `SaveChangesAsync` and commit the transaction to save the messages.
+
+  MongoDB transactions require a **replica set or sharded cluster**.
+
+* **Without a context type:** `UseMongoDBEntityFramework(mongo => ...)` creates a separate Outbox-only `DbContext` and does not share transactions with another business context.
 
 ## Dedicated index initialization and existing collections
 
@@ -88,6 +93,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 ```
 
 * `InitializeAsync` uses the native MongoDB driver to create the Outbox collection and indexes, including the TTL index on `ExpiresAtUtc` with `expireAfterSeconds: 0`. Manage business collections separately.
+
 * Documents without `ProjectId` or `AttributesJson` remain readable. For documents created before `DestinationKind` (`Transport = 0`, `Handler = 1`), fill in the missing field before deployment:
 
 ```javascript
@@ -100,12 +106,16 @@ db.outbox.updateMany(
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
+
 - A MongoDB EF Core DbContext with the Outbox mapping. Transactional publication requires MongoDB configured as a replica set or sharded cluster.
-- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
+
+- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
+
+  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

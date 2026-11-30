@@ -40,6 +40,51 @@ public sealed class ExecutionConfigurationTests
         act.Should().Throw<InvalidOperationException>();
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(120)]
+    public void Should_ignore_the_heartbeat_interval_when_renewal_is_disabled(int seconds)
+    {
+        // Arrange
+        var options = TestData.Options();
+        options.EnableLeaseRenewal = false;
+        options.LeaseRenewalInterval = TimeSpan.FromSeconds(seconds);
+
+        // Act
+        var act = options.Validate;
+
+        // Assert
+        act.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Should_preserve_fixed_lease_and_clock_validation_when_renewal_is_disabled(int scenario)
+    {
+        // Arrange
+        var options = TestData.Options();
+        options.EnableLeaseRenewal = false;
+        options.HandlerRoutes.Add(Guid.NewGuid(), "order");
+        Action<OutboxOptions>[] invalidate =
+        [
+            value => value.ClockSkewTolerance = TimeSpan.FromSeconds(-1),
+            value => value.ClockSkewTolerance = (value.LeaseDuration - value.ConfirmationTimeout) / 2,
+            value => value.PublishTimeout = value.LeaseDuration - value.ConfirmationTimeout,
+            value => value.HandlerTimeout = value.LeaseDuration - value.ConfirmationTimeout,
+        ];
+        invalidate[scenario](options);
+
+        // Act
+        var act = options.Validate;
+
+        // Assert
+        act.Should().Throw<InvalidOperationException>();
+    }
+
     [Fact]
     public void Should_allow_long_execution_only_when_automatic_renewal_is_enabled()
     {

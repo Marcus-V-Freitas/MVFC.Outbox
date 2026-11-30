@@ -21,7 +21,9 @@ dotnet add package MVFC.Outbox.EntityFrameworkCore
 
 ## Configuração e uso
 
-Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` uma vez e mapeie `AddOutbox()` em `OnModelCreating`. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
+Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` uma vez e mapeie `AddOutbox()` em `OnModelCreating`.
+
+Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -67,20 +69,33 @@ Este pacote fornece a camada compartilhada de persistência. Escolha um provedor
 
 ## Fronteiras de transação e concorrência
 
-* **Escritas atômicas com o negócio:** os overloads com o tipo do seu contexto (`Use*<TContext>`) preparam entidades `OutboxMessage` no `DbContext` registrado. `EnqueueAsync` retorna `OutboxWriteState.Staged`. Chame `SaveChangesAsync` e confirme a transação para gravar os dados de negócio e as mensagens juntos.
-* **Overloads não genéricos:** registrar sem `<TContext>` usa um `DbContext` exclusivo da Outbox e não torna atômica uma escrita feita em outro contexto de negócio.
-* **Isolamento do relay:** as operações do worker (`ClaimAsync`, `CompleteAsync`, `FailAsync`) usam escopos DI separados. O campo `Version` detecta atualizações conflitantes (concorrência otimista), impedindo que dois workers reservem ou concluam o mesmo lease ao mesmo tempo. As atualizações de estado no EF continuam sequenciais dentro de cada contexto.
-* **Bancos existentes:** `IOutboxSchemaInitializer` cria estruturas e índices ausentes da Outbox. Ele não altera outras tabelas nem adiciona colunas (`DestinationKind`, `ProjectId`, `AttributesJson`) a tabelas existentes. Use migrations do EF Core para atualizar esses bancos. Use `EnsureCreated` apenas em demonstrações locais.
+* **Escritas atômicas com o negócio:** os overloads com o tipo do seu contexto (`Use*<TContext>`) preparam entidades `OutboxMessage` no `DbContext` registrado. `EnqueueAsync` retorna `OutboxWriteState.Staged`.
+
+  Chame `SaveChangesAsync` e confirme a transação para gravar os dados de negócio e as mensagens juntos.
+
+* **Sem informar o tipo do contexto:** registrar sem `<TContext>` usa um `DbContext` separado, exclusivo da Outbox. Ele não grava dados de negócio de outro contexto na mesma operação atômica.
+
+* **Isolamento do relay:** as operações do worker (`ClaimAsync`, `CompleteAsync`, `FailAsync`) usam escopos DI separados. O campo `Version` detecta atualizações conflitantes (concorrência otimista), impedindo que dois workers reservem ou concluam o mesmo lease ao mesmo tempo.
+
+  As atualizações de estado no EF continuam sequenciais dentro de cada contexto.
+
+* **Bancos existentes:** `IOutboxSchemaInitializer` cria estruturas e índices ausentes da Outbox. Ele não altera outras tabelas nem adiciona colunas (`DestinationKind`, `ProjectId`, `AttributesJson`) a tabelas existentes. Use migrations do EF Core para atualizar esses bancos.
+
+  Use `EnsureCreated` apenas em demonstrações locais.
 
 ## Requisitos
 
-- Aplicação com .NET 10 ou .NET 11 como target.
+- Aplicação destinada ao .NET 10 ou .NET 11.
+
 - DbContext do EF Core com o mapeamento da Outbox e um provedor de banco compatível. Confirme os dados de negócio e os registros da Outbox no mesmo contexto e transação.
-- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+
+- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
+
+  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

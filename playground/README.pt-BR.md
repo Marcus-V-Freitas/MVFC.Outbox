@@ -20,7 +20,9 @@ Abra o dashboard exibido pelo Aspire. Nos recursos **mongo-api**, **mongoef-api*
 | pubsub-ui | Inspeção de tópicos e subscriptions |
 | mongo / postgres | Bancos com volumes persistentes |
 
-São **três exemplos de aplicação**, cada um com um Program para seu provedor. O Aspire inicia duas instâncias de cada aplicação: uma API com Outbox__Mode=ProducerOnly e um worker com Outbox__Mode=ConsumerProducer. O worker também expõe rotas HTTP porque executa a mesma aplicação. Envie requisições aos recursos **-api**. Os exemplos são escolhidos pela API; não há seletor de cenário por argumentos de console.
+São **três exemplos de aplicação**, cada um com um Program para seu provedor. O Aspire inicia duas instâncias de cada aplicação: uma API com Outbox__Mode=ProducerOnly e um worker com Outbox__Mode=ConsumerProducer. O worker também expõe rotas HTTP porque executa a mesma aplicação.
+
+Envie requisições aos recursos **-api**. Os exemplos são escolhidos pela API; não há seletor de cenário por argumentos de console.
 
 ```mermaid
 flowchart LR
@@ -46,16 +48,22 @@ flowchart LR
 Use o arquivo da API escolhida. Os endereços já correspondem às portas dos perfis de inicialização:
 
 - [MongoDB](MVFC.Outbox.Playground.MongoDB/mongo.http): https://localhost:7201 (HTTP: 5201).
+
 - [MongoDB EF Core](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/mongoef.http): https://localhost:7202 (HTTP: 5202).
+
 - [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/postgres.http): https://localhost:7203 (HTTP: 5203).
 
 O Aspire usa o perfil https das APIs. Os workers usam portas dinâmicas para evitar conflitos. Para HTTPS local, confie no certificado de desenvolvimento com `dotnet dev-certs https --trust`.
 
-Pause um worker pelo dashboard e envie um pedido à API correspondente. GET /outbox mostra quatro registros pendentes na Outbox. Inicie o worker e acompanhe os status processados. GET /orders mostra ProcessingCount = 1; o subscriber recebe três mensagens pelo broker. O quarto registro executa o handler local, sem passar pelo Pub/Sub.
+Pause um worker pelo dashboard e envie um pedido à API correspondente. GET /outbox mostra quatro registros pendentes na Outbox. Inicie o worker e acompanhe os status processados. GET /orders mostra ProcessingCount = 1; o subscriber recebe três mensagens pelo broker.
+
+O quarto registro executa o handler local, sem passar pelo Pub/Sub.
 
 ## Configuração
 
-Os tópicos ficam em **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsettings.mongo.json), [Mongo EF](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/appsettings.mongoef.json) e [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json). A configuração define somente GUID → tópico físico:
+Os tópicos ficam em **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsettings.mongo.json), [Mongo EF](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/appsettings.mongoef.json) e [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json).
+
+A configuração define somente GUID → tópico físico:
 
 | GUID | Tópico |
 | --- | --- |
@@ -65,7 +73,9 @@ Os tópicos ficam em **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/a
 
 O GUID **a6d21ecc-9cd9-4486-8174-e7f3cae7acb8** fica em Outbox:HandlerRoutes, associado ao alias order. Ele seleciona ProcessOrderHandler. Cada enfileiramento cria um registro independente na Outbox. O mesmo Order gera três registros com o mesmo AggregateId, AggregateType e payload.
 
-O AppHost fornece conexões, endereço do emulador e modo de cada processo. Appsettings usa **EmulatorOrProduction**, do Google; a variável PUBSUB_EMULATOR_HOST seleciona o emulador. O AppHost provisiona tópicos e subscriptions, por isso AutoProvision fica false nas aplicações. Em produção, provisione esses recursos pela infraestrutura e forneça credenciais de produção.
+O AppHost fornece conexões, endereço do emulador e modo de cada processo. Appsettings usa **EmulatorOrProduction**, do Google; a variável PUBSUB_EMULATOR_HOST seleciona o emulador. O AppHost cria tópicos e subscriptions. Por isso, AutoProvision fica false nas aplicações.
+
+Em produção, crie esses recursos pela infraestrutura e forneça as credenciais de produção.
 
 O [AppHost](MVFC.Outbox.Playground.AppHost/AppHost.cs) define os recursos e as dependências. Sua [configuração local](MVFC.Outbox.Playground.AppHost/appsettings.json) contém a credencial de demonstração do PostgreSQL. Para substituir valores por ambiente, use a convenção do .NET:
 
@@ -74,11 +84,17 @@ O [AppHost](MVFC.Outbox.Playground.AppHost/AppHost.cs) define os recursos e as d
 
 ## Seu próprio contexto e handler
 
-**O DbContext é da aplicação.** Os exemplos EF registram ApplicationDbContext com AddDbContext, mapeiam as entidades e chamam model.AddOutbox(). Cada requisição prepara entidades e mensagens nesse contexto, chama SaveChangesAsync e confirma tudo na mesma transação. No driver nativo, use MongoOutboxSession para associar explicitamente a sessão à Outbox.
+**O DbContext é da aplicação.** Os exemplos EF registram ApplicationDbContext com AddDbContext, mapeiam as entidades e chamam model.AddOutbox(). Cada requisição prepara entidades e mensagens nesse contexto, chama SaveChangesAsync e confirma tudo na mesma transação.
 
-ProcessOrderHandler atualiza o pedido e grava um recibo identificado por MessageId na mesma transação. Se a mensagem for entregue novamente, ele consulta o recibo antes de aplicar o efeito. A entrega é pelo menos uma vez, então efeitos externos, como chamadas HTTP, precisam de sua própria estratégia para evitar efeitos duplicados (idempotência).
+No driver nativo, use MongoOutboxSession para associar explicitamente a sessão à Outbox.
 
-Criação do schema na inicialização, endpoints de inspeção e histórico em memória do subscriber são facilidades do playground. Em produção, use migrações/deploy de schema, endpoints operacionais autenticados e subscriber durável. Os volumes dos bancos preservam os dados entre execuções.
+ProcessOrderHandler atualiza o pedido e grava um recibo identificado por MessageId na mesma transação. Se a mensagem for entregue novamente, ele consulta o recibo antes de aplicar o efeito.
+
+A entrega é pelo menos uma vez, então efeitos externos, como chamadas HTTP, precisam de sua própria estratégia para evitar efeitos duplicados (idempotência).
+
+Para facilitar o uso local, o playground cria o schema ao iniciar, expõe endpoints de inspeção e mantém o histórico do subscriber em memória. Em produção, use migrações/deploy de schema, endpoints operacionais autenticados e subscriber durável.
+
+Os volumes dos bancos preservam os dados entre execuções.
 
 As bibliotecas suportam .NET 10 e .NET 11. Os executáveis Aspire usam .NET 10 para ter um único alvo de inicialização por projeto.
 
@@ -97,7 +113,9 @@ Cada API configura seus próprios serviços e endpoints, sem uma camada comparti
 | ApplicationDbContext.cs | Modelo da aplicação nos provedores EF |
 | ProcessOrderHandler.cs | Efeito customizado e recibo de idempotência |
 
-Exemplo PostgreSQL: [inicialização](MVFC.Outbox.Playground.PostgreSql/Extensions/PlaygroundInitializationExtensions.cs), [endpoints](MVFC.Outbox.Playground.PostgreSql/Endpoints/OrderEndpoints.cs), [contexto](MVFC.Outbox.Playground.PostgreSql/ApplicationDbContext.cs) e [handler](MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs). Mongo e Mongo EF seguem a mesma organização. O subscriber separa sua inicialização e os endpoints de recebimento da mesma forma.
+Exemplo PostgreSQL: [inicialização](MVFC.Outbox.Playground.PostgreSql/Extensions/PlaygroundInitializationExtensions.cs), [endpoints](MVFC.Outbox.Playground.PostgreSql/Endpoints/OrderEndpoints.cs), [contexto](MVFC.Outbox.Playground.PostgreSql/ApplicationDbContext.cs) e [handler](MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs).
+
+Mongo e Mongo EF seguem a mesma organização. O subscriber separa sua inicialização e os endpoints de recebimento da mesma forma.
 
 A criação do schema usa IOutboxSchemaInitializer por DI, sem um executável separado. EnsureCreated facilita a configuração local do playground; em produção, use migrations.
 

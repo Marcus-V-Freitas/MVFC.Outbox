@@ -55,6 +55,43 @@ public sealed class ExecutionOwnershipFailureTests
         (await harness.ReadAsync(message.Id)).Attempts.Should().Be(0);
     }
 
+    [Theory(Timeout = 10000)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task Should_stop_renewing_at_the_configured_attempt_limit_without_an_extra_delay(int attempts)
+    {
+        // Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using ExecutionHarness harness = new();
+        harness.Options.ConfirmationRetryAttempts = attempts;
+        var message = TestData.Message();
+        await harness.StageAsync(message);
+        harness.Transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
+        harness.Probe.Before = (operation, _, _) =>
+        {
+            if (operation == "renew")
+                throw new IOException("renewal unavailable");
+
+            return Task.CompletedTask;
+        };
+        await using var scope = harness.Provider.CreateAsyncScope();
+
+        // Act
+        var dispatch = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: cancellationToken).AsTask();
+        (await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval)).Fire();
+        for (var attempt = 1; attempt < attempts; attempt++)
+            (await harness.TimerAsync(due => due > TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(4))).Fire();
+
+        var result = await dispatch;
+
+        // Assert
+        harness.Probe.Calls.Count(call => call == "renew").Should().Be(attempts);
+        harness.Probe.Calls.Should().NotContain("complete").And.NotContain("fail");
+        result.LostLeases.Should().Be(1);
+        (await harness.ReadAsync(message.Id)).Attempts.Should().Be(0);
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("replaced")]

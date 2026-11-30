@@ -21,7 +21,9 @@ dotnet add package MVFC.Outbox.Wolverine
 
 ## Configuration and usage
 
-The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve publisher/database in one scope. For GCP Pub/Sub, prefer [MVFC.Outbox.GcpPubSub](../MVFC.Outbox.GcpPubSub/README.md), which registers `WolverineOutboxTransport` and `GcpPubSubEndpointResolver` together.
+The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve the publisher and database services in the same DI scope.
+
+For GCP Pub/Sub, prefer [MVFC.Outbox.GcpPubSub](../MVFC.Outbox.GcpPubSub/README.md), which registers `WolverineOutboxTransport` and `GcpPubSubEndpointResolver` together.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -43,20 +45,33 @@ await transport.PublishAsync(storedMessage, "orders-created", ct);
 
 ## Architecture and envelope contract
 
-* **Why inline senders instead of Wolverine's durable store:** Wolverine's durable store would add a second persistence schema and separate delivery tracking from `MVFC.Outbox` numeric statuses, topic GUIDs and retention fields. The configured Outbox database therefore remains the only persistent queue. `WolverineOutboxTransport` waits for the public inline `ISender` (or `IWolverineOutboxSender` for project overrides). If the broker rejects the message, the record becomes `Error` so the Outbox can retry it.
-* **Endpoint requirements:** configure both the runtime and the resolver to use `SendInline` endpoints. Durable endpoints without inline sending are rejected.
-* **Version-sensitive behavior:** in Wolverine 6.66, the internal inline sending agent can stop propagating failures after exhausting its retries. Waiting directly for the public sender lets these failures reach the Outbox. Review [WolverineOutboxTransport](WolverineOutboxTransport.cs) and rerun broker failure tests before upgrading Wolverine.
-* **Propagated headers & telemetry:** custom `AttributesJson` entries are copied into `envelope.Headers`, followed by `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` and `schema-version`, with `CorrelationId = message.Id`. Wolverine emits its own transport telemetry.
+* **Why inline senders instead of Wolverine's durable store:** Wolverine's durable store would add a second persistence schema. Delivery tracking would then be separate from the numeric statuses, topic GUIDs and retention fields in `MVFC.Outbox`.
+
+  The configured Outbox database therefore remains the only persistent queue. `WolverineOutboxTransport` waits for the public inline `ISender` (or `IWolverineOutboxSender` for project overrides). If the broker rejects the message, the record becomes `Error` so the Outbox can retry it.
+
+* **Endpoint requirements:** configure both the runtime and the resolver to use `SendInline` endpoints. Durable endpoints that do not use inline sending are rejected.
+
+* **Version-sensitive behavior:** in Wolverine 6.66, the internal inline sending agent can stop propagating failures after exhausting its retries. Waiting directly for the public sender lets these failures reach the Outbox.
+
+  Review [WolverineOutboxTransport](WolverineOutboxTransport.cs) and rerun broker failure tests before upgrading Wolverine.
+
+* **Propagated headers & telemetry:** custom `AttributesJson` entries are copied into `envelope.Headers`, followed by `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` and `schema-version`, with `CorrelationId = message.Id`.
+
+  Wolverine emits its own transport telemetry.
 
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
-- A configured Wolverine host, an IOutboxEndpointResolver and confirmed inline senders for the destinations. Use the GCP Pub/Sub package for the ready-made Pub/Sub integration.
-- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
+
+- A configured Wolverine host, an IOutboxEndpointResolver and inline senders that confirm delivery to the destinations. Use the GCP Pub/Sub package for the ready-made Pub/Sub integration.
+
+- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
+
+  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

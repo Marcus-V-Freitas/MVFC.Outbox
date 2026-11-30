@@ -55,7 +55,16 @@ internal sealed class OutboxMessageProcessor(
 
     private OutboxProcessingResult Failure(OutboxMessage message, Exception exception, CancellationToken execution, CancellationToken timeout)
     {
-        var kind = options.FailureClassifier?.Invoke(exception) ?? OutboxFailureKind.Transient;
+        var kind = OutboxFailureKind.Transient;
+        try
+        {
+            kind = options.FailureClassifier?.Invoke(exception) ?? OutboxFailureKind.Transient;
+        }
+        catch (Exception classifierException)
+        {
+            OutboxLog.FailureClassificationFailed(logger, message.Id, classifierException);
+        }
+
         var code = exception.GetType().Name;
 
         if (timeout.IsCancellationRequested)

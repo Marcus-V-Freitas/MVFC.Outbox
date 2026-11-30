@@ -62,13 +62,14 @@ public sealed class ExecutionHarness : IAsyncDisposable
 
     public async Task<ManualTimer> TimerAsync(Func<TimeSpan, bool> predicate)
     {
-        while (true)
+        ManualTimer timer;
+        do
         {
-            var timer = await Clock.NextTimerAsync(Token);
-
-            if (predicate(timer.DueTime))
-                return timer;
+            timer = await Clock.NextTimerAsync(Token);
         }
+        while (!predicate(timer.DueTime));
+
+        return timer;
     }
 
     public ValueTask DisposeAsync() => Provider.DisposeAsync();

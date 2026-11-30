@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.GcpPubSub
 
 ## Configuration and usage
 
-The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
+The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -65,20 +65,33 @@ await database.SaveChangesAsync(ct);
 
 ## Emulator, credentials, and per-publication project overrides
 
-* **Emulator vs production:** for local use, set `PUBSUB_EMULATOR_HOST=localhost:8085`. With `EmulatorDetection.EmulatorOrProduction`, this variable selects the emulator. Without it, the client uses production with Application Default Credentials (ADC). When `AutoProvision = false`, create the topics beforehand.
-* **Per-publication project override:** use `.WithProjectId("billing-project")` to send that publication to `"billing-project"` through `GcpPubSubOutboxSender`. The topic name still comes from `Outbox:Topics[GUID]`, and the configured credentials or emulator stay the same. Create the topic and grant publishing permissions in that project.
+* **Emulator vs production:** for local use, set `PUBSUB_EMULATOR_HOST=localhost:8085`. With `EmulatorDetection.EmulatorOrProduction`, this variable selects the emulator. Without it, the client uses production with Application Default Credentials (ADC).
+
+  When `AutoProvision = false`, create the topics beforehand.
+
+* **Per-publication project override:** use `.WithProjectId("billing-project")` to send that publication to `"billing-project"` through `GcpPubSubOutboxSender`. The topic name still comes from `Outbox:Topics[GUID]`, and the configured credentials or emulator stay the same.
+
+  Create the topic and grant publishing permissions in that project.
+
 * **Custom attributes & reserved headers:** every published message includes `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` and `schema-version`, plus any `.WithAttributes(...)` entries (which cannot overwrite those reserved keys).
-* **Delivery semantics & quotas:** `Processed` means the broker accepted the message; it does not mean a consumer processed it. Delivery is **at least once**. Consumers must use `outbox-message-id` to prevent duplicate effects. Set `MaximumPayloadBytes` (default `1,000,000` UTF-8 bytes) to leave room for Pub/Sub attributes, and keep `LeaseDuration` greater than `PublishTimeout`.
+
+* **Delivery semantics & quotas:** `Processed` means the broker accepted the message; it does not mean a consumer processed it. Delivery is **at least once**. Consumers must use `outbox-message-id` to prevent duplicate effects.
+
+  Set `MaximumPayloadBytes` (default `1,000,000` UTF-8 bytes) to leave room for Pub/Sub attributes, and keep `LeaseDuration` greater than `PublishTimeout`.
 
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
+
 - A default Google Cloud project ID and GUID-to-topic mappings. In production, configure Application Default Credentials with access to publish to the destination topics. For the emulator, configure PUBSUB_EMULATOR_HOST and the native emulator detection mode.
-- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
+
+- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
+
+  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

@@ -21,7 +21,9 @@ dotnet add package MVFC.Outbox.EntityFrameworkCore
 
 ## Configuration and usage
 
-The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`. Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
+The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`.
+
+Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -67,20 +69,33 @@ This package provides the shared storage layer. Choose a database provider to re
 
 ## Transaction boundaries and concurrency
 
-* **Atomic business writes:** provider overloads with your context type (`Use*<TContext>`) prepare `OutboxMessage` entities in the registered `DbContext`. `EnqueueAsync` returns `OutboxWriteState.Staged`. Call `SaveChangesAsync` and commit the transaction to save the business data and messages together.
-* **Non-generic overloads:** registering without `<TContext>` uses a separate Outbox-only `DbContext` and cannot make writes in a separate business context atomic.
-* **Relay isolation:** worker operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes. The `Version` field detects conflicting updates (optimistic concurrency), so competing workers cannot reserve or complete the same lease at the same time. State updates within each context remain sequential.
-* **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures and indexes. It does not change other tables or add columns (`DestinationKind`, `ProjectId`, `AttributesJson`) to existing tables. Use EF Core migrations to update existing databases. Use `EnsureCreated` only for local demos.
+* **Atomic business writes:** provider overloads with your context type (`Use*<TContext>`) prepare `OutboxMessage` entities in the registered `DbContext`. `EnqueueAsync` returns `OutboxWriteState.Staged`.
+
+  Call `SaveChangesAsync` and commit the transaction to save the business data and messages together.
+
+* **Without a context type:** registering without `<TContext>` uses a separate Outbox-only `DbContext`. It cannot save business writes from another context in the same atomic operation.
+
+* **Relay isolation:** worker operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes. The `Version` field detects conflicting updates (optimistic concurrency), so competing workers cannot reserve or complete the same lease at the same time.
+
+  State updates within each context remain sequential.
+
+* **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures and indexes. It does not change other tables or add columns (`DestinationKind`, `ProjectId`, `AttributesJson`) to existing tables. Use EF Core migrations to update existing databases.
+
+  Use `EnsureCreated` only for local demos.
 
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
+
 - An EF Core DbContext with the Outbox model mapping and a compatible database provider. Commit business changes and Outbox records through the same context and transaction.
-- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
+
+- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
+
+  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

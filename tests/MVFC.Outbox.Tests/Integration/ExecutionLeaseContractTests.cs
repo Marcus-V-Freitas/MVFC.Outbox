@@ -347,12 +347,13 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
 
     private static async Task<ManualTimer> NextHeartbeatAsync(ManualTimeProvider clock, TimeSpan interval)
     {
-        while (true)
+        ManualTimer timer;
+        do
         {
-            var timer = await clock.NextTimerAsync(Token);
-
-            if (timer.DueTime == interval)
-                return timer;
+            timer = await clock.NextTimerAsync(Token);
         }
+        while (timer.DueTime != interval);
+
+        return timer;
     }
 }

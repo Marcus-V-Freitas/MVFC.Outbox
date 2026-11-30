@@ -21,7 +21,9 @@ dotnet add package MVFC.Outbox.MongoDB.EntityFrameworkCore
 
 ## Configuração e uso
 
-Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMongoDB` e mapeie `model.AddOutbox().ToCollection("outbox")` em `OnModelCreating`. Use valores correspondentes para `ConnectionString`, `DatabaseName` e `CollectionName` em `UseMongoDB` e `UseMongoDBEntityFramework`.
+Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMongoDB` e mapeie `model.AddOutbox().ToCollection("outbox")` em `OnModelCreating`.
+
+Use valores correspondentes para `ConnectionString`, `DatabaseName` e `CollectionName` em `UseMongoDB` e `UseMongoDBEntityFramework`.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -66,8 +68,11 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 public sealed record Order(Guid Id, decimal Total);
 ```
 
-* **Runtime e transações:** as leituras e gravações usam o adaptador EF Core compartilhado. O campo `Version` detecta atualizações conflitantes por concorrência otimista. `EnqueueAsync` retorna `Staged`; chame `SaveChangesAsync` e confirme a transação para gravar as mensagens. Transações no MongoDB exigem **replica set ou cluster sharded**.
-* **Overload não genérico:** `UseMongoDBEntityFramework(mongo => ...)` usa um `DbContext` exclusivo da Outbox e não compartilha transações com outro contexto de negócio.
+* **Runtime e transações:** as leituras e gravações usam o adaptador EF Core compartilhado. O campo `Version` detecta atualizações conflitantes por concorrência otimista. `EnqueueAsync` retorna `Staged`; chame `SaveChangesAsync` e confirme a transação para gravar as mensagens.
+
+  Transações no MongoDB exigem **replica set ou cluster sharded**.
+
+* **Sem informar o tipo do contexto:** `UseMongoDBEntityFramework(mongo => ...)` usa um `DbContext` exclusivo da Outbox e não compartilha transações com outro contexto de negócio.
 
 ## Inicialização dedicada dos índices e coleções existentes
 
@@ -88,6 +93,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 ```
 
 * `InitializeAsync` usa o driver nativo do MongoDB para criar a coleção da Outbox e os índices, incluindo o índice TTL em `ExpiresAtUtc` com `expireAfterSeconds: 0`. Gerencie as coleções de negócio separadamente.
+
 * Documentos sem `ProjectId` ou `AttributesJson` continuam legíveis. Para documentos gravados antes de `DestinationKind` (`Transport = 0`, `Handler = 1`), atualize-os antes do deploy:
 
 ```javascript
@@ -99,13 +105,17 @@ db.outbox.updateMany(
 
 ## Requisitos
 
-- Aplicação com .NET 10 ou .NET 11 como target.
+- Aplicação destinada ao .NET 10 ou .NET 11.
+
 - DbContext MongoDB EF Core com o mapeamento da Outbox. A publicação transacional exige MongoDB configurado como replica set ou cluster fragmentado.
-- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+
+- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
+
+  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

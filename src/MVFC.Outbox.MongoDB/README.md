@@ -21,7 +21,9 @@ dotnet add package MVFC.Outbox.MongoDB
 
 ## Configuration and usage
 
-The examples use these application services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IMongoClient`, `IOutboxPublisher` and `MongoOutboxSession` from the **same dependency injection (DI) scope**.
+The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host.
+
+Resolve `IMongoClient`, `IOutboxPublisher` and `MongoOutboxSession` from the **same dependency injection (DI) scope**.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -68,9 +70,14 @@ public sealed class Order
 
 ## Transactions and concurrency
 
-* **External session (`MongoOutboxSession`):** create the session with the **same `IMongoClient`** used by the Outbox and associate it with the same dependency injection (DI) scope. `EnqueueAsync` returns `Staged`. Aborting the transaction rolls back the messages. Keep the associated session active for later enqueue calls in that scope.
+* **External session (`MongoOutboxSession`):** create the session with the **same `IMongoClient`** used by the Outbox and associate it with the same dependency injection (DI) scope. `EnqueueAsync` returns `Staged`. Aborting the transaction rolls back the messages.
+
+  Keep the associated session active for later enqueue calls in that scope.
+
 * **No external session:** `EnqueueAsync` saves the entire batch in its own MongoDB transaction and returns `Persisted`. This transaction does not include separate business writes.
+
 * **Requirements:** MongoDB transactions require a **replica set or sharded cluster**, and collections must exist before starting the transaction.
+
 * **Leases:** claims use atomic `findOneAndUpdate`, preventing competing workers from reserving the same message.
 
 ## Schema initialization, TTL and existing collections
@@ -91,7 +98,10 @@ await using var scope = provider.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().InitializeAsync(ct);
 ```
 
-* **Indexes & TTL:** `InitializeAsync` creates the collection and indexes for dispatch, aggregate queries and lease expiration. It also creates a single-field **TTL index** on `ExpiresAtUtc` with `expireAfterSeconds: 0`. Only `Processed` records receive `ExpiresAtUtc`. MongoDB's TTL monitor removes expired records asynchronously.
+* **Indexes & TTL:** `InitializeAsync` creates the collection and indexes for dispatch, aggregate queries and lease expiration. It also creates a single-field **TTL index** on `ExpiresAtUtc` with `expireAfterSeconds: 0`. Only `Processed` records receive `ExpiresAtUtc`.
+
+  MongoDB's TTL monitor removes expired records asynchronously.
+
 * **Existing collections:** documents without `ProjectId` or `AttributesJson` remain readable (default project routing, no custom attributes). If migrating older documents that lack `DestinationKind` (`Transport = 0`, `Handler = 1`), fill in the missing field before deployment:
 
 ```javascript
@@ -104,12 +114,16 @@ db.outbox.updateMany(
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
+
 - Access to MongoDB through MongoDB.Driver. Transactional publication requires a replica set or sharded cluster; a standalone server does not support these transactions.
-- To develop, run the playground or run integration tests, use the .NET 11 SDK specified in [global.json](../../global.json), .NET 10 targeting support to build the packages, and a running Docker installation. See the [playground guide](../../playground/README.md).
+
+- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
+
+  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) for environment setup, the Cake build, and the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

@@ -20,7 +20,9 @@ Open the dashboard URL printed by Aspire. Open **/scalar/v1** on **mongo-api**, 
 | pubsub-ui | Inspect topics and subscriptions |
 | mongo / postgres | Databases with persistent volumes |
 
-There are **three application examples**, each with one Program for its provider. Aspire starts two instances of each application: an API with Outbox__Mode=ProducerOnly and a worker with Outbox__Mode=ConsumerProducer. Workers also expose HTTP routes because they run the same application. Send requests to the **-api** resources. Choose examples through the API; there is no command-line scenario selector.
+There are **three application examples**, each with one Program for its provider. Aspire starts two instances of each application: an API with Outbox__Mode=ProducerOnly and a worker with Outbox__Mode=ConsumerProducer. Workers also expose HTTP routes because they run the same application.
+
+Send requests to the **-api** resources. Choose examples through the API; there is no command-line scenario selector.
 
 ```mermaid
 flowchart LR
@@ -46,16 +48,22 @@ flowchart LR
 Use the request file for your API. Its address matches the fixed launch profile ports:
 
 - [MongoDB](MVFC.Outbox.Playground.MongoDB/mongo.http): https://localhost:7201 (HTTP: 5201).
+
 - [MongoDB EF Core](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/mongoef.http): https://localhost:7202 (HTTP: 5202).
+
 - [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/postgres.http): https://localhost:7203 (HTTP: 5203).
 
 Aspire uses the APIs' https profile. Workers use dynamic ports to avoid conflicts. For local HTTPS, trust the development certificate with `dotnet dev-certs https --trust`.
 
-Pause a worker in the dashboard and submit an order to its API. GET /outbox shows four pending Outbox records. Start the worker and watch their statuses become processed. GET /orders shows ProcessingCount = 1; the subscriber receives three broker messages. The fourth record runs the local handler without going through Pub/Sub.
+Pause a worker in the dashboard and submit an order to its API. GET /outbox shows four pending Outbox records. Start the worker and watch their statuses become processed. GET /orders shows ProcessingCount = 1; the subscriber receives three broker messages.
+
+The fourth record runs the local handler without going through Pub/Sub.
 
 ## Configuration
 
-Topics live in **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsettings.mongo.json), [Mongo EF](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/appsettings.mongoef.json) and [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json). Configuration defines only GUID → physical topic:
+Topics live in **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsettings.mongo.json), [Mongo EF](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/appsettings.mongoef.json) and [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json).
+
+Configuration defines only GUID → physical topic:
 
 | GUID | Topic |
 | --- | --- |
@@ -65,20 +73,28 @@ Topics live in **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsett
 
 GUID **a6d21ecc-9cd9-4486-8174-e7f3cae7acb8** lives in Outbox:HandlerRoutes, mapped to alias order. It selects ProcessOrderHandler. Each enqueue creates an independent Outbox record. The same Order generates three records with the same AggregateId, AggregateType and payload.
 
-The AppHost supplies connections, emulator address and process mode. Appsettings uses Google's **EmulatorOrProduction**; PUBSUB_EMULATOR_HOST selects the emulator. The AppHost provisions topics and subscriptions, so application AutoProvision is false. Provision those resources through infrastructure and supply production credentials when deploying.
+The AppHost supplies connections, emulator address and process mode. Appsettings uses Google's **EmulatorOrProduction**; PUBSUB_EMULATOR_HOST selects the emulator. The AppHost creates topics and subscriptions. That is why AutoProvision is false in the applications.
 
-The [AppHost](MVFC.Outbox.Playground.AppHost/AppHost.cs) defines resources and dependencies. Its [local configuration](MVFC.Outbox.Playground.AppHost/appsettings.json) contains the PostgreSQL demonstration credential. Use .NET's environment variable convention to override application settings:
+For production deployment, create these resources through your infrastructure and supply production credentials.
+
+The [AppHost](MVFC.Outbox.Playground.AppHost/AppHost.cs) defines resources and dependencies. Its [local configuration](MVFC.Outbox.Playground.AppHost/appsettings.json) contains the PostgreSQL demonstration credential.
+
+Use .NET's environment variable convention to override application settings:
 
     Outbox__Topics__78214bd7-451a-4896-88be-08d7fcfdc32a=orders-created
     Outbox__PubSub__EmulatorDetection=EmulatorOrProduction
 
 ## Your context and handler
 
-**Your application owns its DbContext.** The EF examples register ApplicationDbContext with AddDbContext, map business entities and call model.AddOutbox(). Each request prepares entities and messages in that context, calls SaveChangesAsync and commits them in the same transaction. With the native driver, use MongoOutboxSession to explicitly associate the session with the Outbox.
+**Your application owns its DbContext.** The EF examples register ApplicationDbContext with AddDbContext, map business entities and call model.AddOutbox(). Each request prepares entities and messages in that context, calls SaveChangesAsync and commits them in the same transaction.
 
-ProcessOrderHandler updates the order and saves a receipt identified by MessageId in the same transaction. If the message is delivered again, it checks the receipt before applying the effect. Delivery is at least once, so external effects such as HTTP calls need their own strategy to avoid duplicate effects (idempotency).
+With the native driver, use MongoOutboxSession to explicitly associate the session with the Outbox.
 
-Startup schema creation, inspection endpoints and the subscriber's in-memory history are playground conveniences. Use schema migrations/deployment, authenticated operational endpoints and durable subscribers in production. Database volumes survive restarts.
+ProcessOrderHandler updates the order and saves a receipt identified by MessageId in the same transaction. If the message is delivered again, it checks the receipt before applying the effect.
+
+Delivery is at least once, so external effects such as HTTP calls need their own strategy to avoid duplicate effects (idempotency).
+
+The playground creates the schema at startup, exposes inspection endpoints and keeps subscriber history in memory to simplify local use. Use schema migrations/deployment, authenticated operational endpoints and durable subscribers in production. Database volumes survive restarts.
 
 The libraries support .NET 10 and .NET 11. Aspire executables target .NET 10 so each project has one unambiguous launch target.
 
@@ -97,7 +113,9 @@ Each API configures its own services and endpoints, without a shared provider ab
 | ApplicationDbContext.cs | Application model in EF providers |
 | ProcessOrderHandler.cs | Custom business effect and idempotency receipt |
 
-PostgreSQL example: [initialization](MVFC.Outbox.Playground.PostgreSql/Extensions/PlaygroundInitializationExtensions.cs), [endpoints](MVFC.Outbox.Playground.PostgreSql/Endpoints/OrderEndpoints.cs), [context](MVFC.Outbox.Playground.PostgreSql/ApplicationDbContext.cs) and [handler](MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs). Mongo and Mongo EF follow the same structure. The subscriber similarly separates initialization and delivery endpoints.
+PostgreSQL example: [initialization](MVFC.Outbox.Playground.PostgreSql/Extensions/PlaygroundInitializationExtensions.cs), [endpoints](MVFC.Outbox.Playground.PostgreSql/Endpoints/OrderEndpoints.cs), [context](MVFC.Outbox.Playground.PostgreSql/ApplicationDbContext.cs) and [handler](MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs).
+
+Mongo and Mongo EF follow the same structure. The subscriber similarly separates initialization and delivery endpoints.
 
 Schema setup calls IOutboxSchemaInitializer through DI, without a separate executable. EnsureCreated simplifies local setup in the playground; use migrations for production.
 

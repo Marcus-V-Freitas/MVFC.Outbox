@@ -21,7 +21,7 @@ public sealed class OutboxOptions
     /// <summary>Automatic lease renewal on capable stores. Defaults to true; custom legacy stores retain lease-bounded execution.</summary>
     public bool EnableLeaseRenewal { get; set; } = true;
 
-    /// <summary>Heartbeat interval. Null uses one third of LeaseDuration; must leave room for confirmation and clock skew.</summary>
+    /// <summary>Heartbeat interval, ignored when renewal is disabled. Null uses one third of LeaseDuration; when enabled, must be positive and leave room for confirmation and clock skew.</summary>
     public TimeSpan? LeaseRenewalInterval { get; set; }
 
     /// <summary>Maximum supported relative UTC clock difference between replicas. Defaults to zero, requiring synchronized clocks; no absolute protection is claimed outside this bound.</summary>
@@ -42,7 +42,7 @@ public sealed class OutboxOptions
     /// <summary>Maximum cleanup batches per worker cycle. Defaults to 1; SQL applications can increase this without changing retention.</summary>
     public int CleanupBatchesPerCycle { get; set; } = 1;
 
-    /// <summary>Optional code-configured execution exception classifier. Null preserves retryable exceptions; cancellation never proves absence of external effects.</summary>
+    /// <summary>Optional code-configured execution exception classifier. Null or a throwing classifier preserves retryable exceptions; classifier failures are logged. Cancellation never proves absence of external effects.</summary>
     public Func<Exception, OutboxFailureKind>? FailureClassifier { get; set; }
 
     /// <summary>Cooperative timeout for persisting a result and minimum lease margin reserved for that confirmation. Defaults to 10 seconds; must be positive.</summary>
@@ -125,9 +125,9 @@ public sealed class OutboxOptions
         if (HandlerRoutes.Count > 0 && (HandlerTimeout <= TimeSpan.Zero || (!EnableLeaseRenewal && LeaseDuration - HandlerTimeout <= ConfirmationTimeout)))
             throw new InvalidOperationException("HandlerTimeout must be positive and shorter than LeaseDuration when renewal is disabled.");
 
-        var renewal = LeaseRenewalInterval ?? LeaseDuration / 3;
+        var renewal = EnableLeaseRenewal ? LeaseRenewalInterval ?? LeaseDuration / 3 : TimeSpan.Zero;
 
-        if (ClockSkewTolerance < TimeSpan.Zero || renewal <= TimeSpan.Zero ||
+        if (ClockSkewTolerance < TimeSpan.Zero || (EnableLeaseRenewal && renewal <= TimeSpan.Zero) ||
             renewal + ConfirmationTimeout + ClockSkewTolerance * 2 >= LeaseDuration ||
             ShutdownDrainTimeout <= TimeSpan.Zero || InfrastructureBackoffMax < PollInterval ||
             IdlePollMax is { } idle && idle < PollInterval)

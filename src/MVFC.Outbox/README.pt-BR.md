@@ -15,7 +15,17 @@ Fornece contratos e builders de DI para publicar cópias das entidades (snapshot
 
 Suporta .NET 10 e .NET 11.
 
-Os provedores integrados usam o contrato opcional `IOutboxExecutionStore` para renovar automaticamente as reservas de mensagens (leases) e tentar gravar resultados de forma isolada, com um limite de tentativas. O worker processa mensagens em posições de execução independentes (slots) e executa a manutenção separadamente. Ele pode confirmar trabalhos concluídos durante o encerramento. Provedores customizados sem essa capacidade mantêm o fluxo anterior. Veja [configuração da execução, limites do cancelamento e deploy misto](../../EXECUTION.pt-BR.md). Retenção e TTL nativo MongoDB permanecem inalterados.
+Os provedores integrados usam o contrato opcional `IOutboxExecutionStore` para renovar automaticamente as reservas de mensagens (leases) e tentar gravar cada resultado separadamente, dentro do limite de tentativas configurado.
+
+O worker processa mensagens em posições de execução independentes (slots) e executa a manutenção separadamente. Ele pode confirmar trabalhos concluídos durante o encerramento. Provedores customizados sem essa capacidade mantêm o fluxo anterior.
+
+Veja [configuração da execução, limites do cancelamento e deploy misto](../../EXECUTION.pt-BR.md). As regras de retenção e TTL nativo do MongoDB continuam as mesmas.
+
+`ConfirmationRetryAttempts` inclui a primeira tentativa e limita tanto a confirmação do resultado quanto a recuperação de falhas transitórias de renovação. Não há espera de retry após a última tentativa malsucedida.
+
+Se `FailureClassifier` lançar exceção, a biblioteca registra o erro do classificador e trata a falha original como transitória. As regras de propriedade do lease, limite de tentativas e cancelamento continuam valendo.
+
+Com a renovação desabilitada, `LeaseRenewalInterval` é ignorado. As margens de timeout e relógio do lease fixo continuam sendo validadas. Consulte a [referência completa de opções](../../README.pt-BR.md#operação-padrões-e-backoffice).
 
 ```sh
 dotnet add package MVFC.Outbox
@@ -38,7 +48,7 @@ dotnet add package MVFC.Outbox
 
 ## Configuração e uso
 
-Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o contexto/sessão de banco no mesmo escopo de injeção de dependência (DI).
+Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o contexto/sessão de banco no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using MVFC.Outbox.DependencyInjection;
@@ -83,8 +93,13 @@ await publisher.For(order)
 ```
 
 * `WithProjectId(string?)` sobrescreve o projeto padrão do transporte apenas para esta operação (`null` restaura o padrão).
-* `WithAttributes(...)` copia o dicionário informado (`null` limpa atributos customizados). Chaves não podem ser vazias, valores não podem ser `null` e chaves reservadas da biblioteca não podem ser substituídas: `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type`, `schema-version`.
+
+* `WithAttributes(...)` copia o dicionário informado (`null` limpa atributos customizados).
+
+  Chaves não podem ser vazias, valores não podem ser `null` e chaves reservadas da biblioteca não podem ser substituídas: `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type`, `schema-version`.
+
 * `WithMessageIds(params Guid[])` informa IDs explícitos (1 por mensagem gerada: `entidades × destinos`), não vazios e distintos. Quando omitido, gera `Guid.NewGuid()` por mensagem.
+
 * `WithPriority(int)` define a prioridade da mensagem (padrão `0`).
 
 ### Tópicos, rotas e handlers transacionais
@@ -137,8 +152,11 @@ public sealed record Order(Guid Id, decimal Total);
 ```
 
 * Cada execução de handler roda em um escopo DI exclusivo e recebe `Message`, `MessageId`, `RouteId`, `AggregateId`, `AggregateType`, `Attempt`, `ProjectId` e `Attributes`.
+
 * Handlers devem confirmar seus efeitos antes de retornar e respeitar `CancellationToken` (`HandlerTimeout` tem padrão de `30s` e deve ser menor que `LeaseDuration`).
+
 * A entrega é **pelo menos uma vez**; efeitos persistentes exigem idempotência por `context.MessageId`. Veja o [exemplo completo com recibo transacional](../../playground/MVFC.Outbox.Playground.MongoDB/ProcessOrderHandler.cs).
+
 * Rotas ou handlers ausentes geram erros terminais (`IsTerminal = true`), sem fallback para Pub/Sub.
 
 ## Administração (Backoffice)
@@ -168,21 +186,31 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 
 ## Timeouts e encerramento
 
-`PublishTimeout` e `HandlerTimeout` cancelam apenas o token da mensagem, independentemente do token de encerramento do worker. O timeout de uma mensagem não encerra o worker. Antes de reagendar uma operação cancelada, seu resultado precisa ser gravado com um lease válido. Durante o encerramento do host, o trabalho não confirmado continua recuperável após a expiração do lease.
+`PublishTimeout` e `HandlerTimeout` cancelam apenas o token da mensagem, independentemente do token de encerramento do worker. O timeout de uma mensagem não encerra o worker. Antes de reagendar uma operação cancelada, seu resultado precisa ser gravado com um lease válido.
 
-O dispatcher aguarda as operações já iniciadas antes de sair da janela de processamento. Isso também vale quando o encerramento interrompe a confirmação dos resultados. Ele para de reservar novas mensagens quando o token do host é cancelado. A conclusão ainda depende do prazo de encerramento do host e de o processo não ser terminado à força.
+Durante o encerramento do host, o trabalho não confirmado continua recuperável após a expiração do lease.
 
-O cancelamento é cooperativo: handlers precisam passar o token recebido às operações de I/O. A API de envio inline do Wolverine não permite cancelar um envio já iniciado; por isso, a biblioteca aguarda sua conclusão. Configure timeouts adequados no cliente de transporte. Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
+O dispatcher aguarda as operações já iniciadas antes de sair da janela de processamento. Isso também vale quando o encerramento interrompe a confirmação dos resultados. Ele para de reservar novas mensagens quando o token do host é cancelado.
+
+A conclusão ainda depende do prazo de encerramento do host e de o processo não ser terminado à força.
+
+O cancelamento é cooperativo: handlers precisam passar o token recebido às operações de I/O. A API de envio inline do Wolverine não permite cancelar um envio já iniciado; por isso, a biblioteca aguarda sua conclusão. Configure timeouts adequados no cliente de transporte.
+
+Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
 
 ## Requisitos
 
-- Aplicação com .NET 10 ou .NET 11 como target.
+- Aplicação destinada ao .NET 10 ou .NET 11.
+
 - Host .NET com injeção de dependência e um provedor de persistência. Configure um transporte para publicar em tópicos ou registre handlers tipados para processamento local.
-- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+
+- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
+
+  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

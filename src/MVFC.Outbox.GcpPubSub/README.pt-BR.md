@@ -21,7 +21,7 @@ dotnet add package MVFC.Outbox.GcpPubSub
 
 ## Configuração e uso
 
-Os exemplos usam estes serviços e variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
+Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -65,20 +65,33 @@ await database.SaveChangesAsync(ct);
 
 ## Emulador, credenciais e override de projeto por publicação
 
-* **Emulador vs produção:** para uso local, defina `PUBSUB_EMULATOR_HOST=localhost:8085`. Com `EmulatorDetection.EmulatorOrProduction`, essa variável seleciona o emulador. Sem ela, o cliente usa produção com Application Default Credentials (ADC). Quando `AutoProvision = false`, crie os tópicos antes de publicar.
-* **Override de projeto por publicação:** use `.WithProjectId("billing-project")` para enviar essa publicação a `"billing-project"` por meio de `GcpPubSubOutboxSender`. O nome do tópico continua vindo de `Outbox:Topics[GUID]`, e as credenciais ou o emulador configurados continuam os mesmos. Crie o tópico e conceda permissão de publicação nesse projeto.
+* **Emulador vs produção:** para uso local, defina `PUBSUB_EMULATOR_HOST=localhost:8085`. Com `EmulatorDetection.EmulatorOrProduction`, essa variável seleciona o emulador. Sem ela, o cliente usa produção com Application Default Credentials (ADC).
+
+  Quando `AutoProvision = false`, crie os tópicos antes de publicar.
+
+* **Override de projeto por publicação:** use `.WithProjectId("billing-project")` para enviar essa publicação a `"billing-project"` por meio de `GcpPubSubOutboxSender`. O nome do tópico continua vindo de `Outbox:Topics[GUID]`, e as credenciais ou o emulador configurados continuam os mesmos.
+
+  Crie o tópico e conceda permissão de publicação nesse projeto.
+
 * **Atributos customizados e headers reservados:** toda mensagem publicada envia `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` e `schema-version`, além dos itens de `.WithAttributes(...)` (que não podem sobrescrever essas chaves reservadas).
-* **Semântica de entrega e limites:** `Processed` significa que o broker aceitou a mensagem; não significa que o consumidor a processou. A entrega é **pelo menos uma vez**. Consumidores devem usar `outbox-message-id` para evitar efeitos duplicados. Defina `MaximumPayloadBytes` (padrão `1.000.000` bytes UTF-8) deixando espaço para os atributos do Pub/Sub e mantenha `LeaseDuration` maior que `PublishTimeout`.
+
+* **Semântica de entrega e limites:** `Processed` significa que o broker aceitou a mensagem; não significa que o consumidor a processou. A entrega é **pelo menos uma vez**. Consumidores devem usar `outbox-message-id` para evitar efeitos duplicados.
+
+  Defina `MaximumPayloadBytes` (padrão `1.000.000` bytes UTF-8) deixando espaço para os atributos do Pub/Sub e mantenha `LeaseDuration` maior que `PublishTimeout`.
 
 ## Requisitos
 
-- Aplicação com .NET 10 ou .NET 11 como target.
+- Aplicação destinada ao .NET 10 ou .NET 11.
+
 - Project ID padrão do Google Cloud e mapeamentos de GUID para tópico. Em produção, configure Application Default Credentials com acesso para publicar nos tópicos de destino. Para o emulador, configure PUBSUB_EMULATOR_HOST e o modo nativo de detecção do emulador.
-- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+
+- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
+
+  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

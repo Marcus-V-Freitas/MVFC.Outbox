@@ -120,7 +120,9 @@ await publisher.For(order)
 await database.SaveChangesAsync(cancellationToken); // negócio + tarefa
 ```
 
-No EF, `EnqueueAsync` retorna `Staged`: as mensagens estão preparadas no contexto. Chame `SaveChangesAsync` e confirme a transação para gravá-las. O worker usa outro escopo de DI e só lê transações confirmadas. Os overloads sem `<MyAppContext>` usam um contexto exclusivo da Outbox. Eles não gravam dados de negócio de outro contexto na mesma operação atômica.
+No EF, `EnqueueAsync` retorna `Staged`: as mensagens estão preparadas no contexto. Chame `SaveChangesAsync` e confirme a transação para gravá-las. O worker usa outro escopo de DI e só lê transações confirmadas. Os overloads sem `<MyAppContext>` usam um contexto exclusivo da Outbox.
+
+Eles não gravam dados de negócio de outro contexto na mesma operação atômica.
 
 ## Quais IDs devo usar?
 
@@ -145,11 +147,13 @@ await publisher.ForEach(orders)
     .EnqueueAsync(cancellationToken);
 ```
 
-Informe um ID explícito para cada mensagem gerada (`entidades × destinos`). IDs vazios ou repetidos no lote são rejeitados. Mensagens diferentes podem compartilhar o mesmo `AggregateId`. Um `MessageId` estável identifica a mensagem quando ela é entregue novamente. Enfileirar um ID já gravado não faz uma inserção ou atualização do tipo upsert.
+Informe um ID explícito para cada mensagem gerada (`entidades × destinos`). IDs vazios ou repetidos no lote são rejeitados. Mensagens diferentes podem compartilhar o mesmo `AggregateId`. Um `MessageId` estável identifica a mensagem quando ela é entregue novamente.
+
+Enfileirar um ID já gravado não faz uma inserção ou atualização do tipo upsert.
 
 ## Múltiplos tópicos, override de projeto e atributos customizados
 
-`OutboxMessageBuilder` é imutável: cada chamada de configuração retorna um novo builder. `.To(...)` e `.ToHandler(...)` aceitam um ou mais GUIDs de destino (`params IEnumerable<Guid>`), e `WithProjectId` / `WithAttributes` personalizam metadados por operação:
+`OutboxMessageBuilder` é imutável: cada chamada de configuração retorna um novo builder. Use `.To(...)` ou `.ToHandler(...)` para escolher um ou mais GUIDs de destino (`params IEnumerable<Guid>`). Use `WithProjectId` e `WithAttributes` para definir metadados desta operação:
 
 ```csharp
 using MVFC.Outbox.Publishing;
@@ -168,16 +172,24 @@ await publisher.For(order)
 ```
 
 * `WithAttributes` copia o dicionário no momento da chamada. Alterações posteriores no dicionário original não afetam o builder. `WithAttributes(null)` limpa os atributos e `WithProjectId(null)` restaura o projeto padrão.
+
 * Chaves de atributos não podem ser vazias, valores não podem ser `null` e as chaves reservadas da biblioteca não podem ser sobrescritas: `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type`, `schema-version`.
+
 * `WithProjectId` sobrescreve apenas o projeto GCP de destino; o nome do tópico continua vindo de `Outbox:Topics[GUID]`, usando as mesmas credenciais/emulador configurados. Handlers também recebem `context.ProjectId` e `context.Attributes`.
 
 ## Handler ou Pub/Sub
 
-Registre `Handle<TMessage, THandler>()` no processo que executa o worker, depois de `MapAggregate`. O produtor pode apenas gravar tarefas, sem referenciar a classe do handler. Cada execução recebe mensagem tipada, `MessageId`, `RouteId`, agregado, `Attempt`, `ProjectId`, `Attributes` e `CancellationToken`, em um escopo DI exclusivo.
+Registre `Handle<TMessage, THandler>()` no processo que executa o worker, depois de `MapAggregate`. O produtor pode apenas gravar tarefas, sem referenciar a classe do handler.
 
-Para publicar no broker, configure também `UseGcpPubSub` e utilize `.To(topicId)`. Para executar o handler, utilize `.ToHandler(routeId)`. O campo numérico `DestinationKind` (`Transport = 0`, `Handler = 1`) persiste essa escolha: se a rota ou o handler estiver ausente, a tarefa recebe um erro terminal e não é enviada ao broker.
+Cada execução tem seu próprio escopo DI e recebe mensagem tipada, `MessageId`, `RouteId`, agregado, `Attempt`, `ProjectId`, `Attributes` e `CancellationToken`.
 
-`ProducerOnly()` apenas grava. `ConsumerProducer()` também executa o worker e a limpeza. O modo `EmulatorOrProduction`, do Google, seleciona o emulador com `PUBSUB_EMULATOR_HOST=localhost:8085`. Sem essa variável, usa produção com Application Default Credentials (ADC). Veja o [exemplo Pub/Sub](./playground/README.pubsub.pt-BR.md) e [MVFC.Outbox](./src/MVFC.Outbox/README.pt-BR.md) para um exemplo completo de handler.
+Para publicar no broker, configure também `UseGcpPubSub` e utilize `.To(topicId)`. Para executar o handler, utilize `.ToHandler(routeId)`. O campo numérico `DestinationKind` salva essa escolha: `Transport = 0` ou `Handler = 1`.
+
+Se a rota ou o handler estiver ausente, a tarefa recebe um erro terminal e não é enviada ao broker.
+
+`ProducerOnly()` apenas grava. `ConsumerProducer()` também executa o worker e a limpeza. O modo `EmulatorOrProduction`, do Google, seleciona o emulador com `PUBSUB_EMULATOR_HOST=localhost:8085`. Sem essa variável, usa produção com Application Default Credentials (ADC).
+
+Veja o [exemplo Pub/Sub](./playground/README.pubsub.pt-BR.md) e [MVFC.Outbox](./src/MVFC.Outbox/README.pt-BR.md) para um exemplo completo de handler.
 
 ## Entrega, ciclo de estados e retenção
 
@@ -194,9 +206,15 @@ stateDiagram-v2
 ```
 
 * Status numéricos: `Pending = 0`, `Error = 1`, `Processed = 2`.
+
 * No fluxo normal, mensagens `Pending` são selecionadas antes de `Error`. A ordem é: maior prioridade, data de entrada na fila mais antiga e ID. Nos ciclos reservados para novas tentativas (retries), mensagens `Error` cujo prazo de retry chegou são selecionadas antes de `Pending`.
+
 * Falhas atualizam a data de entrada na fila e agendam uma nova tentativa. O atraso cresce de forma exponencial, com variação aleatória (jitter) entre 50% e 100% do atraso limitado. Mensagens que atingem `MaximumAttempts` permanecem disponíveis para ação pelo backoffice.
-* A entrega é **pelo menos uma vez**. Consumidores e handlers precisam evitar efeitos duplicados usando `MessageId` / `outbox-message-id`. O [handler do playground](./playground/MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs) grava efeito e recibo de idempotência na mesma transação.
+
+* A entrega é **pelo menos uma vez**. Consumidores e handlers precisam evitar efeitos duplicados usando `MessageId` / `outbox-message-id`.
+
+  O [handler do playground](./playground/MVFC.Outbox.Playground.PostgreSql/ProcessOrderHandler.cs) grava efeito e recibo de idempotência na mesma transação.
+
 * MongoDB usa TTL nativo (`ExpiresAtUtc`, `expireAfterSeconds: 0`) para registros `Processed`; SQL utiliza limpeza limitada por lote.
 
 ## Confiabilidade da execução
@@ -213,14 +231,14 @@ Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) na se�
 | `Topics` | `{}` | GUID do destino → nome físico do tópico no broker. Apenas o GUID é persistido. |
 | `HandlerRoutes` | `{}` | GUID do destino → alias estável do agregado registrado com `MapAggregate`, como `order`. |
 | `EnableLeaseRenewal` | `true` | Renova automaticamente as reservas de mensagens (leases) nos provedores compatíveis registrados por DI. Provedores antigos continuam suportados. |
-| `LeaseRenewalInterval` | `null` | `null` usa um terço de `LeaseDuration`; renova apenas reservas que ainda não expiraram. |
+| `LeaseRenewalInterval` | `null` | `null` usa um terço de `LeaseDuration`; renova apenas reservas que ainda não expiraram. É ignorado quando a renovação está desabilitada. |
 | `ClockSkewTolerance` | `00:00:00` | Margem não negativa para diferenças entre relógios UTC; mantenha os hosts sincronizados. Reservas subtraem a margem do horário atual; gravações pelo responsável pela reserva somam a margem. |
-| `ConfirmationRetryAttempts` | `3` | Máximo de tentativas de persistir o mesmo resultado, sem reexecutar o handler. |
+| `ConfirmationRetryAttempts` | `3` | Total máximo de tentativas, incluindo a primeira, para gravar o mesmo resultado ou recuperar uma falha transitória de renovação do lease. Não reexecuta o handler nem espera após a última tentativa malsucedida. |
 | `ShutdownDrainTimeout` | `00:00:20` | Prazo máximo para aguardar o trabalho em andamento durante o encerramento. Configure prazos maiores no host e no orquestrador. |
 | `InfrastructureBackoffMax` | `00:00:30` | Atraso máximo após falhas de infraestrutura. O atraso cresce de forma exponencial com variação aleatória (jitter) e deve ser no mínimo `PollInterval`. |
 | `IdlePollMax` | `null` | `null` mantém um intervalo fixo entre consultas quando não há trabalho. Se definido, limita esse intervalo e deve ser no mínimo `PollInterval`. |
 | `CleanupBatchesPerCycle` | `1` | Máximo de lotes de limpeza por ciclo SQL; MongoDB mantém o comportamento atual. |
-| `FailureClassifier` | `null` | Delegate C# opcional para falhas transitórias, permanentes ou incertas; não é configuração JSON. |
+| `FailureClassifier` | `null` | Delegate C# opcional para falhas transitórias, permanentes ou incertas; não é configuração JSON. Se lançar exceção, registra o erro do classificador e mantém a falha original retentável. |
 | `BatchSize` | `100` | Máximo de mensagens reservadas entre todas as janelas de processamento de um ciclo. |
 | `MaxDegreeOfParallelism` | `null` | Máximo de operações simultâneas por dispatcher; `null` usa `BatchSize`. Não garante ordenação nem limita a concorrência entre réplicas. |
 | `ConfirmationTimeout` | `00:00:10` | Timeout cooperativo para persistir o resultado do processamento; também reserva essa margem dentro do lease. |
@@ -239,9 +257,17 @@ Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) na se�
 | `CleanupInterval` | `00:05:00` | Intervalo entre varreduras do worker para limpar mensagens processadas expiradas, em todos os provedores. |
 | `CleanupBatchSize` | `1000` | Máximo de registros removidos por varredura do worker. O TTL nativo do MongoDB atua independentemente desse limite. |
 
-Quantidades e durações devem ser positivas; propriedades anuláveis aceitam `null`. Use `hh:mm:ss` para durações e `d.hh:mm:ss` quando incluir dias. Defina `MaximumRetryDelay` maior ou igual a `InitialRetryDelay`. Se a renovação do lease estiver desabilitada, use `LeaseDuration > PublishTimeout + ConfirmationTimeout` e a margem equivalente para handlers. Se estiver habilitada, use `intervalo de renovação + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`. Os timeouts dependem de a operação respeitar o cancelamento. Eles não conseguem parar à força um handler ou uma operação que ignore o token.
+Quantidades e durações devem ser positivas; propriedades anuláveis aceitam `null`. Use `hh:mm:ss` para durações e `d.hh:mm:ss` quando incluir dias. Defina `MaximumRetryDelay` maior ou igual a `InitialRetryDelay`.
 
-Este exemplo completo de `appsettings` corresponde aos três playgrounds. Ele define `ProducerOnly` e cinco operações simultâneas; o padrão de concorrência da biblioteca é `null`. Configure pelo menos um tópico ou uma rota de handler. Os GUIDs não podem ser vazios e os valores precisam estar preenchidos.
+**Renovação desabilitada:** use `LeaseDuration > PublishTimeout + ConfirmationTimeout` e a margem equivalente para handlers. O intervalo de heartbeat é ignorado, mas `ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration` continua valendo.
+
+**Renovação habilitada:** use `intervalo de renovação + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`.
+
+Os timeouts dependem de a operação respeitar o cancelamento. Eles não conseguem parar à força um handler ou uma operação que ignore o token.
+
+Este exemplo completo de `appsettings` corresponde aos três playgrounds. Ele define `ProducerOnly` e cinco operações simultâneas; o padrão de concorrência da biblioteca é `null`. Configure pelo menos um tópico ou uma rota de handler.
+
+Os GUIDs não podem ser vazios e os valores precisam estar preenchidos.
 
 ```json
 {
@@ -289,7 +315,9 @@ Este exemplo completo de `appsettings` corresponde aos três playgrounds. Ele de
 }
 ```
 
-`Database` e `PubSub` nos playgrounds pertencem à configuração dos provedores, não a `OutboxOptions`. O AppHost do Aspire configura o modo dos workers e habilita a coleta de backlog em uma API por base. Para sobrescrever opções por variáveis de ambiente, substitua `:` por `__`: por exemplo, `Outbox__PublishTimeout=00:00:45` ou `Outbox__Topics__78214bd7-451a-4896-88be-08d7fcfdc32a=orders-created`.
+`Database` e `PubSub` nos playgrounds pertencem à configuração dos provedores, não a `OutboxOptions`. O AppHost do Aspire configura o modo dos workers e habilita a coleta de backlog em uma API por base.
+
+Para sobrescrever opções por variáveis de ambiente, substitua `:` por `__`: por exemplo, `Outbox__PublishTimeout=00:00:45` ou `Outbox__Topics__78214bd7-451a-4896-88be-08d7fcfdc32a=orders-created`.
 
 Use `OutboxAdministration` para consultar erros e reenfileirar mensagens após corrigir a causa raiz (proteja qualquer endpoint exposto com autorização e auditoria da aplicação):
 
@@ -347,21 +375,31 @@ Cada pacote documenta sua própria configuração, inicialização de schema, mi
 
 ## Timeouts e encerramento
 
-`PublishTimeout` e `HandlerTimeout` cancelam apenas o token da mensagem, independentemente do token de encerramento do worker. O timeout de uma mensagem não encerra o worker. Antes de reagendar uma operação cancelada, seu resultado precisa ser gravado com um lease válido. Durante o encerramento do host, o trabalho não confirmado continua recuperável após a expiração do lease.
+`PublishTimeout` e `HandlerTimeout` cancelam apenas o token da mensagem, independentemente do token de encerramento do worker. O timeout de uma mensagem não encerra o worker. Antes de reagendar uma operação cancelada, seu resultado precisa ser gravado com um lease válido.
 
-O dispatcher aguarda as operações já iniciadas antes de sair da janela de processamento. Isso também vale quando o encerramento interrompe a confirmação dos resultados. Ele para de reservar novas mensagens quando o token do host é cancelado. A conclusão ainda depende do prazo de encerramento do host e de o processo não ser terminado à força.
+Durante o encerramento do host, o trabalho não confirmado continua recuperável após a expiração do lease.
 
-O cancelamento é cooperativo: handlers precisam passar o token recebido às operações de I/O. A API de envio inline do Wolverine não permite cancelar um envio já iniciado; por isso, a biblioteca aguarda sua conclusão. Configure timeouts adequados no cliente de transporte. Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
+O dispatcher aguarda as operações já iniciadas antes de sair da janela de processamento. Isso também vale quando o encerramento interrompe a confirmação dos resultados. Ele para de reservar novas mensagens quando o token do host é cancelado.
+
+A conclusão ainda depende do prazo de encerramento do host e de o processo não ser terminado à força.
+
+O cancelamento é cooperativo: handlers precisam passar o token recebido às operações de I/O. A API de envio inline do Wolverine não permite cancelar um envio já iniciado; por isso, a biblioteca aguarda sua conclusão. Configure timeouts adequados no cliente de transporte.
+
+Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
 
 ## Requisitos
 
-- Aplicação com .NET 10 ou .NET 11 como target.
+- Aplicação destinada ao .NET 10 ou .NET 11.
+
 - Um dos provedores de persistência: MongoDB Driver, MongoDB EF Core, PostgreSQL ou MySQL. Pub/Sub é necessário apenas para destinos de mensageria; handlers customizados são executados pela aplicação.
-- Para desenvolver, executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](global.json), suporte ao target .NET 10 para compilar os pacotes e mantenha o Docker em execução. Consulte o [guia do playground](playground/README.pt-BR.md).
+
+- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](global.json).
+
+  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e consultar os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](Directory.Packages.props).
+Consulte [CONTRIBUTING.md](CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](Directory.Packages.props).
 
 ## Licença
 

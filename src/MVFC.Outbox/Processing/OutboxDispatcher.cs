@@ -82,6 +82,7 @@ public sealed class OutboxDispatcher
         Exception? reservationFailure = null;
         OutboxDispatchResult total = new(0, 0, 0, 0);
         OutboxExecution execution = new(scopes!, options, clock, retryDelay, logger, processor);
+
         while (active.Count > 0 || (!exhausted && claimed < batchSize && !token.IsCancellationRequested))
         {
             if (!exhausted && !token.IsCancellationRequested && claimed < batchSize && active.Count < limit)
@@ -108,14 +109,15 @@ public sealed class OutboxDispatcher
             var finished = await Task.WhenAny(active).ConfigureAwait(false);
             active.Remove(finished);
             var result = await finished.ConfigureAwait(false);
-            total = new(total.Claimed + result.Claimed, total.Published + result.Published,
-                total.Failed + result.Failed, total.LostLeases + result.LostLeases);
+
+            total = new(total.Claimed + result.Claimed, total.Published + result.Published, total.Failed + result.Failed, total.LostLeases + result.LostLeases);
         }
 
         if (reservationFailure is not null)
             ExceptionDispatchInfo.Capture(reservationFailure).Throw();
 
         token.ThrowIfCancellationRequested();
+
         return total;
     }
 
@@ -212,8 +214,7 @@ public sealed class OutboxDispatcher
         {
             var saved = result.ErrorCode is null
                 ? await store.CompleteAsync(message.Id, message.LeaseToken!.Value, now, now + options.ProcessedRetention, linked.Token).ConfigureAwait(false)
-                : await store.FailAsync(message.Id, message.LeaseToken!.Value, now,
-                    now + retryDelay.ForAttempt(attempt), result.ErrorCode, terminal, linked.Token).ConfigureAwait(false);
+                : await store.FailAsync(message.Id, message.LeaseToken!.Value, now, now + retryDelay.ForAttempt(attempt), result.ErrorCode, terminal, linked.Token).ConfigureAwait(false);
 
             OutboxTelemetry.RecordConfirmation(saved, result.ErrorCode is null, terminal, store.GetType().Name, message.DestinationKind.ToString());
 
