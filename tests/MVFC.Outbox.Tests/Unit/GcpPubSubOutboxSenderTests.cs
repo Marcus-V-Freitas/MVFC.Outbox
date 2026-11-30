@@ -1,0 +1,52 @@
+using FluentAssertions;
+using MVFC.Outbox.GcpPubSub;
+using NSubstitute;
+using Wolverine;
+using Wolverine.Configuration;
+using Wolverine.Runtime;
+using Wolverine.Transports.Sending;
+using Xunit;
+
+namespace MVFC.Outbox.Tests.Unit;
+
+public sealed class GcpPubSubOutboxSenderTests
+{
+    [Fact]
+    public async Task Should_use_the_existing_sender_when_the_project_override_is_omitted()
+    {
+        // Arrange
+        var runtime = Substitute.For<IWolverineRuntime>();
+        var endpoints = Substitute.For<IEndpointCollection>();
+        runtime.Endpoints.Returns(endpoints);
+        var original = Substitute.For<ISender>();
+        Envelope envelope = new() { Destination = new Uri("pubsub://default-project/orders") };
+        GcpPubSubOutboxSender sender = new(runtime, new() { ProjectId = "default-project" });
+
+        // Act
+        await sender.SendAsync(envelope, original, null, TestContext.Current.CancellationToken);
+
+        // Assert
+        await original.Received(1).SendAsync(envelope);
+        endpoints.DidNotReceive().EndpointFor(Arg.Any<Uri>());
+    }
+
+    [Fact]
+    public async Task Should_reject_a_project_override_when_the_configured_sender_is_not_pubsub()
+    {
+        // Arrange
+        var runtime = Substitute.For<IWolverineRuntime>();
+        var endpoints = Substitute.For<IEndpointCollection>();
+        runtime.Endpoints.Returns(endpoints);
+        var original = Substitute.For<ISender>();
+        original.Destination.Returns(new Uri("local://orders"));
+        Envelope envelope = new() { Destination = new Uri("pubsub://another-project/orders") };
+        GcpPubSubOutboxSender sender = new(runtime, new() { ProjectId = "default-project" });
+
+        // Act
+        var act = async () => await sender.SendAsync(envelope, original, "another-project", TestContext.Current.CancellationToken);
+
+        // Assert
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*configured Pub/Sub endpoint*");
+        await original.DidNotReceive().SendAsync(Arg.Any<Envelope>());
+    }
+}

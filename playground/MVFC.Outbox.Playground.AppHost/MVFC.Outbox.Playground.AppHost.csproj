@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AspireUseCliBundle>true</AspireUseCliBundle>
+    <UserSecretsId>mvfc-outbox-playground</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="MVFC.Aspire.Helpers.Mongo" />
+    <PackageReference Include="MVFC.Aspire.Helpers.GcpPubSub" />
+    <ProjectReference Include="../MVFC.Outbox.Playground.MongoDB/MVFC.Outbox.Playground.MongoDB.csproj" />
+    <ProjectReference Include="../MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../MVFC.Outbox.Playground.PostgreSql/MVFC.Outbox.Playground.PostgreSql.csproj" />
+    <ProjectReference Include="../MVFC.Outbox.Playground.Subscriber/MVFC.Outbox.Playground.Subscriber.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

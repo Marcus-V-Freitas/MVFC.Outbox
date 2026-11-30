@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <ProjectReference Include="../../src/MVFC.Outbox.MongoDB/MVFC.Outbox.MongoDB.csproj" />
+    <ProjectReference Include="../../src/MVFC.Outbox.GcpPubSub/MVFC.Outbox.GcpPubSub.csproj" />
+    <None Update="appsettings.mongo.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

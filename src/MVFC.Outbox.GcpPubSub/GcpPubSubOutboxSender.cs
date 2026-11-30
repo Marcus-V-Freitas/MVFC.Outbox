@@ -1,0 +1,64 @@
+using Google.Cloud.PubSub.V1;
+using MVFC.Outbox.Wolverine;
+using Wolverine;
+using Wolverine.Pubsub;
+using Wolverine.Pubsub.Internal;
+using Wolverine.Runtime;
+using Wolverine.Transports.Sending;
+
+namespace MVFC.Outbox.GcpPubSub;
+
+/// <summary>Uses Wolverine's inline sender with an optional project-scoped client set.</summary>
+public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOutboxOptions options)
+    : IWolverineOutboxSender
+{
+    private readonly Lock clientLock = new();
+    private Task<PublisherServiceApiClient>? clientTask;
+
+    public async ValueTask SendAsync(Envelope envelope, ISender defaultSender, string? projectId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        ArgumentNullException.ThrowIfNull(defaultSender);
+
+        if (projectId is null)
+        {
+            await defaultSender.SendAsync(envelope).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var destination = defaultSender.Destination;
+
+        if (runtime.Endpoints.EndpointFor(destination) is not PubsubEndpoint endpoint)
+            throw new InvalidOperationException("The destination must be a configured Pub/Sub endpoint.");
+
+        PubsubClientSet clients = new()
+        {
+            ProjectId = projectId,
+            EmulatorDetection = options.EmulatorDetection,
+            PublisherApiClient = await GetClientAsync(cancellationToken).ConfigureAwait(false),
+        };
+
+        InlinePubsubSender sender = new(endpoint, runtime, clients);
+        await sender.SendAsync(envelope).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PublisherServiceApiClient> GetClientAsync(CancellationToken cancellationToken)
+    {
+        Task<PublisherServiceApiClient> pending;
+
+        lock (clientLock)
+        {
+            if (clientTask?.IsFaulted != false)
+            {
+                clientTask = new PublisherServiceApiClientBuilder
+                {
+                    EmulatorDetection = options.EmulatorDetection,
+                }.BuildAsync(CancellationToken.None);
+            }
+
+            pending = clientTask;
+        }
+
+        return await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

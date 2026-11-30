@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net11.0</TargetFrameworks>
+  </PropertyGroup>
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../playground/MVFC.Outbox.Playground.MongoDB/MVFC.Outbox.Playground.MongoDB.csproj" />
+    <ProjectReference Include="../../playground/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../playground/MVFC.Outbox.Playground.PostgreSql/MVFC.Outbox.Playground.PostgreSql.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Aspire.Hosting.Testing" />
+    <ProjectReference Include="../../playground/MVFC.Outbox.Playground.AppHost/MVFC.Outbox.Playground.AppHost.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../../playground/MVFC.Outbox.Playground.Subscriber/MVFC.Outbox.Playground.Subscriber.csproj" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Platform" />
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Bogus" />
+    <PackageReference Include="AutoBogus" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <PackageReference Include="Testcontainers.MongoDb" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <PackageReference Include="Testcontainers.PubSub" />
+    <ProjectReference Include="../../src/MVFC.Outbox.PostgreSql/MVFC.Outbox.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/MVFC.Outbox.MySql/MVFC.Outbox.MySql.csproj" />
+    <ProjectReference Include="../../src/MVFC.Outbox.MongoDB.EntityFrameworkCore/MVFC.Outbox.MongoDB.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="../../src/MVFC.Outbox.GcpPubSub/MVFC.Outbox.GcpPubSub.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

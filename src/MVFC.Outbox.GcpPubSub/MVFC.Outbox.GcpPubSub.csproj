@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Authors>Marcus Vinicius de Freitas Costa</Authors>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub</PackageProjectUrl>
+    <PackageTags>outbox;dotnet;csharp;gcp;pubsub;google-cloud;wolverine;messaging;microservices</PackageTags>
+    <RepositoryUrl>https://github.com/Marcus-V-Freitas/MVFC.Outbox/tree/main/src/MVFC.Outbox.GcpPubSub</RepositoryUrl>
+    <Description>GCP Pub/Sub transport for MVFC.Outbox through Wolverine and native Google emulator detection.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="icon.png" Pack="true" PackagePath="" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WolverineFx.Pubsub" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MVFC.Outbox.Wolverine/MVFC.Outbox.Wolverine.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-11-29
+
+### Added
+
+- Added `MVFC.Outbox` for .NET 10 and .NET 11 with declarative DI builders (`AddOutbox`, `ProducerOnly`, `ConsumerProducer`, `MapAggregate`), transactional single and batch entity snapshot publication (`For`, `ForEach`), and an immutable `OutboxMessageBuilder` supporting multiple destinations (`To`, `ToHandler`), priority (`WithPriority`), explicit message IDs (`WithMessageIds`), per-publication project overrides (`WithProjectId`), and custom attributes (`WithAttributes`).
+- Added typed transactional local handlers (`IOutboxHandler<T>`, `OutboxHandlerContext<T>`, `Handle<TMessage, THandler>`) with persisted `OutboxDestinationKind` (`Transport` / `Handler`), explicit `HandlerRoutes`, isolated DI scopes per execution, cooperative `HandlerTimeout` deadlines, and terminal failure handling without broker fallback.
+- Added `OutboxWorker`, `OutboxDispatcher`, `RetryDelay`, and `OutboxAdministration` providing exclusive lease reservations, priority and fresh-first/retry-first scheduling, bounded exponential backoff with jitter, backoffice error inspection (`GetErrorsAsync`) and manual requeue (`RequeueAsync`), and processed-message retention cleanup.
+- Added persistence providers: `MVFC.Outbox.EntityFrameworkCore` (shared EF Core model with optimistic concurrency `Version` token), `MVFC.Outbox.PostgreSql` (EF Core + Npgsql), `MVFC.Outbox.MySql` (Oracle MySQL EF Core), `MVFC.Outbox.MongoDB` (native MongoDB Driver with external `MongoOutboxSession` transaction enlistment, atomic `findOneAndUpdate` leases, and TTL index), and `MVFC.Outbox.MongoDB.EntityFrameworkCore` (EF Core CRUD with native driver schema and index initialization).
+- Added `MVFC.Outbox.Wolverine` and `MVFC.Outbox.GcpPubSub` for confirmed broker publication through Wolverine's public inline senders, Google's native `EmulatorDetection`, per-publication project-scoped sending (`GcpPubSubOutboxSender`), and propagated `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type`, and `schema-version` headers.
+- Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
+- Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
+
+[1.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Aspire.Helpers/releases/tag/v1.0.0

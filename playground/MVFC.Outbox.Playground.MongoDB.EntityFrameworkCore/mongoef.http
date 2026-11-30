@@ -1,0 +1,33 @@
+@host = http://localhost:5202
+
+### One order: two topics + custom handler, plus one customer publication
+POST {{host}}/orders
+Content-Type: application/json
+
+{
+  "customerName": "Alice",
+  "total": 123.45
+}
+
+### Batch: every order has the same three destinations
+POST {{host}}/orders/batch
+Content-Type: application/json
+
+[
+  { "customerName": "Bob", "total": 50.00 },
+  { "customerName": "Carol", "total": 89.90 }
+]
+
+### Independent customer publication
+POST {{host}}/customers
+Content-Type: application/json
+
+{
+  "name": "David"
+}
+
+### Persisted business effects
+GET {{host}}/orders
+
+### Pending / processed / error intents
+GET {{host}}/outbox

@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/playground/">
+    <Project Path="playground/MVFC.Outbox.Playground.AppHost/MVFC.Outbox.Playground.AppHost.csproj" />
+    <Project Path="playground/MVFC.Outbox.Playground.Subscriber/MVFC.Outbox.Playground.Subscriber.csproj" />
+    <Project Path="playground/MVFC.Outbox.Playground.MongoDB/MVFC.Outbox.Playground.MongoDB.csproj" />
+    <Project Path="playground/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.csproj" />
+    <Project Path="playground/MVFC.Outbox.Playground.PostgreSql/MVFC.Outbox.Playground.PostgreSql.csproj" />
+  </Folder>
+  <Folder Name="/tests/"><Project Path="tests/MVFC.Outbox.Tests/MVFC.Outbox.Tests.csproj" /></Folder>
+  <Folder Name="/src/">
+    <Project Path="src/MVFC.Outbox/MVFC.Outbox.csproj" />
+    <Project Path="src/MVFC.Outbox.Wolverine/MVFC.Outbox.Wolverine.csproj" />
+    <Project Path="src/MVFC.Outbox.EntityFrameworkCore/MVFC.Outbox.EntityFrameworkCore.csproj" />
+    <Project Path="src/MVFC.Outbox.PostgreSql/MVFC.Outbox.PostgreSql.csproj" />
+    <Project Path="src/MVFC.Outbox.MySql/MVFC.Outbox.MySql.csproj" />
+    <Project Path="src/MVFC.Outbox.MongoDB/MVFC.Outbox.MongoDB.csproj" />
+    <Project Path="src/MVFC.Outbox.MongoDB.EntityFrameworkCore/MVFC.Outbox.MongoDB.EntityFrameworkCore.csproj" />
+    <Project Path="src/MVFC.Outbox.GcpPubSub/MVFC.Outbox.GcpPubSub.csproj" />
+  </Folder>
+</Solution>
