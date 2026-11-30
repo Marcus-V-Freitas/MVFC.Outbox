@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-11-29
+
+### Fixed
+
+- Detached the affected EF Core outbox message after a failed versioned save, including infrastructure errors and cancellation, preventing a later operation in the same healthy context from accidentally persisting the failed transition. Concurrency conflicts still return failure; other exceptions propagate unchanged.
+
+### Changed
+
+- Reused `SaveVersionAsync` for lease claims and state transitions, incrementing the version exactly once per update attempt without changing public APIs or transactional staging.
+
+### Added
+
+- Added 57 real-provider regression cases across PostgreSQL, MySQL and MongoDB EF Core for failed-save isolation, cancellation, optimistic conflicts, version increments, unrelated tracked entities and recovery of partially completed claims. Reproduced unintended persistence on all three providers before applying the fix.
+
 ## [1.1.0] - 2026-11-29
 
 ### Added
@@ -46,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[1.1.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.0

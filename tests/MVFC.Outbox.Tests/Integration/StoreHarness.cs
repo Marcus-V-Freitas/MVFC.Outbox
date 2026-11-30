@@ -4,6 +4,7 @@ using MVFC.Outbox.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using MongoDB.Driver;
 using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.MongoDB.EntityFrameworkCore;
@@ -34,7 +35,8 @@ public sealed class StoreHarness : IAsyncDisposable
         Kind = kind;
     }
 
-    public static async Task<StoreHarness> CreateAsync(InfrastructureFixture fixture, StoreKind kind)
+    public static async Task<StoreHarness> CreateAsync(InfrastructureFixture fixture, StoreKind kind,
+        params IInterceptor[] interceptors)
     {
         ServiceCollection services = new();
         services.AddLogging();
@@ -43,6 +45,7 @@ public sealed class StoreHarness : IAsyncDisposable
         if (kind != StoreKind.MongoDriver)
             services.AddDbContext<TestApplicationDbContext>(options =>
             {
+                options.AddInterceptors(interceptors);
                 if (kind == StoreKind.PostgreSql)
                     options.UseNpgsql(fixture.PostgreSql.GetConnectionString());
                 else if (kind == StoreKind.MySql)

@@ -32,15 +32,9 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
         {
             message.LeaseToken = Guid.NewGuid();
             message.LeaseUntilUtc = nowUtc + leaseDuration;
-            message.Version++;
-            try
+            if (await SaveVersionAsync(message, cancellationToken).ConfigureAwait(false))
             {
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 claimed.Add(message);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                context.Entry(message).State = EntityState.Detached;
             }
         }
 
@@ -109,18 +103,28 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
 
     public async ValueTask<OutboxBacklogSnapshot> ReadBacklogAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
-        var query = context.Set<OutboxMessage>().AsNoTracking().Where(x =>
-            x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
-            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
-        var count = await query.LongCountAsync(cancellationToken).ConfigureAwait(false);
-        var oldest = await query.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc)
-            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var query = context.Set<OutboxMessage>()
+                           .AsNoTracking()
+                           .Where(x =>x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc && (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+
+        var count = await query.LongCountAsync(cancellationToken)
+                               .ConfigureAwait(false);
+
+        var oldest = await query.OrderBy(x => x.CreatedAtUtc)
+                                .Select(x => (DateTime?)x.CreatedAtUtc)
+                                .FirstOrDefaultAsync(cancellationToken)
+                                .ConfigureAwait(false);
+
         return new(count, oldest);
     }
 
     public async ValueTask<int> DeleteExpiredAsync(DateTime nowUtc, int count, CancellationToken cancellationToken)
     {
-        var expired = await context.Set<OutboxMessage>().Where(x => x.Status == OutboxStatus.Processed && x.ExpiresAtUtc <= nowUtc).OrderBy(x => x.ExpiresAtUtc).Take(count).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var expired = await context.Set<OutboxMessage>().Where(x => x.Status == OutboxStatus.Processed && x.ExpiresAtUtc <= nowUtc)
+                                   .OrderBy(x => x.ExpiresAtUtc)
+                                   .Take(count)
+                                   .ToListAsync(cancellationToken)
+                                   .ConfigureAwait(false);
 
         context.RemoveRange(expired);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -144,6 +148,11 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
         {
             context.Entry(message).State = EntityState.Detached;
             return false;
+        }
+        catch
+        {
+            context.Entry(message).State = EntityState.Detached;
+            throw;
         }
     }
 }
