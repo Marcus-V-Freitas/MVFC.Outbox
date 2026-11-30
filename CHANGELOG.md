@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-29
+
+### Changed
+
+- Standardized the root and all eight package READMEs in English and Portuguese with language navigation, CI, Codecov, license and .NET compatibility badges, NuGet version and download badges, a package overview table, and explicit Requirements, Contributing and License sections with provider-specific prerequisites.
+- Expanded repository conventions in `.editorconfig`, `.gitattributes` and `.gitignore` with formatting and code-style rules, automatic line-ending normalization, and Visual Studio, build and test artifact exclusions.
+
 ## [1.0.0] - 2026-11-29
 
 ### Added
@@ -17,4 +24,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
-[1.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Aspire.Helpers/releases/tag/v1.0.0
+[1.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.1
+[1.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.0.0

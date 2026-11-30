@@ -1,6 +1,15 @@
 # MVFC.Outbox.EntityFrameworkCore
 
-[Português](README.pt-BR.md) · [Main guide](../../README.md) · [Playground](../../playground/README.md) · [Apache-2.0](../../LICENSE)
+> 🇧🇷 [Leia em Português](README.pt-BR.md)
+
+[![CI](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox/branch/main/graph/badge.svg)](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE)
+![Platform](https://img.shields.io/badge/.NET-10%20%7C%2011-blue)
+[![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.EntityFrameworkCore)](https://www.nuget.org/packages/MVFC.Outbox.EntityFrameworkCore)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.EntityFrameworkCore)](https://www.nuget.org/packages/MVFC.Outbox.EntityFrameworkCore)
+
+[Main guide](../../README.md) · [Playground](../../playground/README.md)
 
 Shared EF Core model and optimistic concurrency adapter for Outbox storage.
 
@@ -62,3 +71,17 @@ This package is the shared storage layer; pick one concrete provider to register
 * **Non-generic overloads:** registering without `<TContext>` uses a separate Outbox-only `DbContext` and cannot make writes in a separate business context atomic.
 * **Relay isolation:** worker relay operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes and use `Version` as an optimistic concurrency token so competing workers cannot claim or complete the same lease simultaneously. State updates remain sequential per context.
 * **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures/indexes without altering unrelated tables or adding new columns (`DestinationKind`, `ProjectId`, `AttributesJson`) to existing tables. Use EF Core migrations for existing databases (`EnsureCreated` is only for local demos).
+
+## Requirements
+
+- A consumer application targeting .NET 10 or .NET 11.
+- An EF Core DbContext with the Outbox model mapping and a compatible database provider. Commit business changes and Outbox records through the same context and transaction.
+- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+
+## License
+
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.

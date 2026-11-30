@@ -1,6 +1,15 @@
 # MVFC.Outbox
 
-[Português](README.pt-BR.md) · [Main guide](../../README.md) · [Playground](../../playground/README.md) · [Apache-2.0](../../LICENSE)
+> 🇧🇷 [Leia em Português](README.pt-BR.md)
+
+[![CI](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox/branch/main/graph/badge.svg)](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE)
+![Platform](https://img.shields.io/badge/.NET-10%20%7C%2011-blue)
+[![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox)](https://www.nuget.org/packages/MVFC.Outbox)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox)](https://www.nuget.org/packages/MVFC.Outbox)
+
+[Main guide](../../README.md) · [Playground](../../playground/README.md)
 
 Contracts, declarative DI builders, entity snapshot publication, retry scheduling, backoffice administration and the Outbox worker.
 
@@ -154,3 +163,17 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 | `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Selection and exponential jitter retry scheduling |
 | `LeaseToken`, `LeaseUntilUtc`, `Version` | Exclusive reservation and optimistic concurrency |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Successful destination completion and processed-record retention |
+
+## Requirements
+
+- A consumer application targeting .NET 10 or .NET 11.
+- A .NET host with dependency injection and a persistence provider. Configure a transport for topic publication or register typed handlers for local processing.
+- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+
+## License
+
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.

@@ -1,6 +1,15 @@
 # MVFC.Outbox.PostgreSql
 
-[English](README.md) · [Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md) · [Apache-2.0](../../LICENSE)
+> 🇺🇸 [Read in English](README.md)
+
+[![CI](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox/branch/main/graph/badge.svg)](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE)
+![Platform](https://img.shields.io/badge/.NET-10%20%7C%2011-blue)
+[![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.PostgreSql)](https://www.nuget.org/packages/MVFC.Outbox.PostgreSql)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.PostgreSql)](https://www.nuget.org/packages/MVFC.Outbox.PostgreSql)
+
+[Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md)
 
 Provedor PostgreSQL da Outbox com EF Core e Npgsql.
 
@@ -74,3 +83,17 @@ ALTER TABLE outbox ADD COLUMN "DestinationKind" integer NOT NULL DEFAULT 0;
 ALTER TABLE outbox ADD COLUMN "ProjectId" varchar(256) NULL;
 ALTER TABLE outbox ADD COLUMN "AttributesJson" text NULL;
 ```
+
+## Requisitos
+
+- Aplicação consumidora direcionada a .NET 10 ou .NET 11.
+- Acesso a uma base PostgreSQL e contexto EF Core configurado com Npgsql. A inicialização do schema exige permissão para criar a tabela e os índices da Outbox; tabelas existentes precisam das migrações descritas acima.
+- Para desenvolver, executar o playground ou os testes de integração: SDK .NET 11 conforme [global.json](../../global.json), suporte ao target .NET 10 para compilar os pacotes e Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+
+## Contribuição
+
+Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para preparar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências são centralizadas em [Directory.Packages.props](../../Directory.Packages.props).
+
+## Licença
+
+Distribuído sob a **Apache License 2.0**. O texto completo, incluindo permissões, condições de redistribuição e limitações de garantia e responsabilidade, está em [LICENSE](../../LICENSE).

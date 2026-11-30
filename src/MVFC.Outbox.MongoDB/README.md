@@ -1,6 +1,15 @@
 # MVFC.Outbox.MongoDB
 
-[Português](README.pt-BR.md) · [Main guide](../../README.md) · [Playground](../../playground/README.md) · [Apache-2.0](../../LICENSE)
+> 🇧🇷 [Leia em Português](README.pt-BR.md)
+
+[![CI](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox/branch/main/graph/badge.svg)](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](../../LICENSE)
+![Platform](https://img.shields.io/badge/.NET-10%20%7C%2011-blue)
+[![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.MongoDB)](https://www.nuget.org/packages/MVFC.Outbox.MongoDB)
+[![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.MongoDB)](https://www.nuget.org/packages/MVFC.Outbox.MongoDB)
+
+[Main guide](../../README.md) · [Playground](../../playground/README.md)
 
 Native MongoDB Driver Outbox provider with transactional batches, atomic find-and-update leases and TTL indexes.
 
@@ -91,3 +100,17 @@ db.outbox.updateMany(
   { $set: { DestinationKind: 0 } }
 );
 ```
+
+## Requirements
+
+- A consumer application targeting .NET 10 or .NET 11.
+- Access to MongoDB through MongoDB.Driver. Transactional publication requires a replica set or sharded cluster; a standalone server does not support these transactions.
+- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](../../global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](../../playground/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](../../Directory.Packages.props).
+
+## License
+
+Distributed under the **Apache License 2.0**. See [LICENSE](../../LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.

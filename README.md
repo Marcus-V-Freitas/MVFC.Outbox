@@ -1,6 +1,13 @@
 # MVFC.Outbox
 
-[Português](./README.pt-BR.md) · [Playground](./playground/README.md) · [Build & tests](./CONTRIBUTING.md)
+> 🇧🇷 [Leia em Português](README.pt-BR.md)
+
+[![CI](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Marcus-V-Freitas/MVFC.Outbox/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox/branch/main/graph/badge.svg)](https://codecov.io/gh/Marcus-V-Freitas/MVFC.Outbox)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Platform](https://img.shields.io/badge/.NET-10%20%7C%2011-blue)
+
+[Playground](./playground/README.md) · [Build & tests](./CONTRIBUTING.md)
 
 Store a work intent in the same transaction as business data. After commit, route the message to **Pub/Sub** or a **typed C# handler**, according to its persisted destination.
 
@@ -256,11 +263,27 @@ The Aspire dashboard starts MongoDB, PostgreSQL, Pub/Sub, three provider APIs an
 
 Each package documents its configuration, schema initialization, migrations, examples and limits:
 
-- [MVFC.Outbox](src/MVFC.Outbox/README.md)
-- [MVFC.Outbox.EntityFrameworkCore](src/MVFC.Outbox.EntityFrameworkCore/README.md)
-- [MVFC.Outbox.MongoDB](src/MVFC.Outbox.MongoDB/README.md)
-- [MVFC.Outbox.MongoDB.EntityFrameworkCore](src/MVFC.Outbox.MongoDB.EntityFrameworkCore/README.md)
-- [MVFC.Outbox.PostgreSql](src/MVFC.Outbox.PostgreSql/README.md)
-- [MVFC.Outbox.MySql](src/MVFC.Outbox.MySql/README.md)
-- [MVFC.Outbox.GcpPubSub](src/MVFC.Outbox.GcpPubSub/README.md)
-- [MVFC.Outbox.Wolverine](src/MVFC.Outbox.Wolverine/README.md)
+| Package | Version | Downloads |
+| --- | --- | --- |
+| [MVFC.Outbox](src/MVFC.Outbox/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox)](https://www.nuget.org/packages/MVFC.Outbox) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox)](https://www.nuget.org/packages/MVFC.Outbox) |
+| [MVFC.Outbox.EntityFrameworkCore](src/MVFC.Outbox.EntityFrameworkCore/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.EntityFrameworkCore)](https://www.nuget.org/packages/MVFC.Outbox.EntityFrameworkCore) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.EntityFrameworkCore)](https://www.nuget.org/packages/MVFC.Outbox.EntityFrameworkCore) |
+| [MVFC.Outbox.MongoDB](src/MVFC.Outbox.MongoDB/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.MongoDB)](https://www.nuget.org/packages/MVFC.Outbox.MongoDB) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.MongoDB)](https://www.nuget.org/packages/MVFC.Outbox.MongoDB) |
+| [MVFC.Outbox.MongoDB.EntityFrameworkCore](src/MVFC.Outbox.MongoDB.EntityFrameworkCore/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.MongoDB.EntityFrameworkCore)](https://www.nuget.org/packages/MVFC.Outbox.MongoDB.EntityFrameworkCore) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.MongoDB.EntityFrameworkCore)](https://www.nuget.org/packages/MVFC.Outbox.MongoDB.EntityFrameworkCore) |
+| [MVFC.Outbox.PostgreSql](src/MVFC.Outbox.PostgreSql/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.PostgreSql)](https://www.nuget.org/packages/MVFC.Outbox.PostgreSql) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.PostgreSql)](https://www.nuget.org/packages/MVFC.Outbox.PostgreSql) |
+| [MVFC.Outbox.MySql](src/MVFC.Outbox.MySql/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.MySql)](https://www.nuget.org/packages/MVFC.Outbox.MySql) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.MySql)](https://www.nuget.org/packages/MVFC.Outbox.MySql) |
+| [MVFC.Outbox.GcpPubSub](src/MVFC.Outbox.GcpPubSub/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.GcpPubSub)](https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.GcpPubSub)](https://www.nuget.org/packages/MVFC.Outbox.GcpPubSub) |
+| [MVFC.Outbox.Wolverine](src/MVFC.Outbox.Wolverine/README.md) | [![NuGet Version](https://img.shields.io/nuget/v/MVFC.Outbox.Wolverine)](https://www.nuget.org/packages/MVFC.Outbox.Wolverine) | [![NuGet Downloads](https://img.shields.io/nuget/dt/MVFC.Outbox.Wolverine)](https://www.nuget.org/packages/MVFC.Outbox.Wolverine) |
+
+## Requirements
+
+- A consumer application targeting .NET 10 or .NET 11.
+- One persistence provider: MongoDB Driver, MongoDB EF Core, PostgreSQL or MySQL. Pub/Sub is required only for messaging destinations; custom handlers run within the application.
+- For development, the playground or integration tests: the .NET 11 SDK selected by [global.json](global.json), .NET 10 targeting support to build the packages, and Docker running. See the [playground guide](playground/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to prepare the environment, run the Cake build and follow the testing and coverage conventions. Dependency versions are centralized in [Directory.Packages.props](Directory.Packages.props).
+
+## License
+
+Distributed under the **Apache License 2.0**. See [LICENSE](LICENSE) for the complete terms, including permissions, redistribution conditions, and warranty and liability limitations.
