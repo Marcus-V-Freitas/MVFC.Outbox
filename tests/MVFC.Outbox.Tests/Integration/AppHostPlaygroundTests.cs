@@ -76,7 +76,7 @@ public sealed class AppHostPlaygroundTests
 
         foreach (var name in new[] { "mongo-api", "mongoef-api", "postgres-api" })
         {
-            using var client = app.CreateHttpClient(name);
+            using var client = app.CreateHttpClient(name, "http");
             using var response = await client.PostAsJsonAsync("/orders",
                 new { CustomerName = "Aspire Customer", Total = 123.45m }, stopping.Token);
             response.EnsureSuccessStatusCode();

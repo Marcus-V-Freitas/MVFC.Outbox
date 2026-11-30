@@ -50,7 +50,7 @@ public partial class Program
                               .WithEnvironment("ConnectionStrings__Application", mongo.Resource.ConnectionStringExpression)
                               .WithEnvironment("Outbox__Mode", "ProducerOnly")
                               .WithReference(pubsub).WaitFor(pubsub).WaitFor(mongo)
-                              .WithHttpHealthCheck("/health/ready");
+                              .WithHttpHealthCheck("/health/ready", endpointName: "http");
 
         builder.AddDotnetProject("mongo-worker", "../MVFC.Outbox.Playground.MongoDB/MVFC.Outbox.Playground.MongoDB.csproj", options => options.ExcludeLaunchProfile = true)
                .WithHttpEndpoint(name: "http")
@@ -63,7 +63,7 @@ public partial class Program
                                 .WithEnvironment("ConnectionStrings__Application", mongo.Resource.ConnectionStringExpression)
                                 .WithEnvironment("Outbox__Mode", "ProducerOnly")
                                 .WithReference(pubsub).WaitFor(pubsub).WaitFor(mongo)
-                                .WithHttpHealthCheck("/health/ready");
+                                .WithHttpHealthCheck("/health/ready", endpointName: "http");
 
         builder.AddDotnetProject("mongoef-worker", "../MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.csproj", options => options.ExcludeLaunchProfile = true)
                .WithHttpEndpoint(name: "http")
@@ -76,7 +76,7 @@ public partial class Program
                                  .WithReference(postgres)
                                  .WithEnvironment("Outbox__Mode", "ProducerOnly")
                                  .WithReference(pubsub).WaitFor(pubsub).WaitFor(postgres)
-                                 .WithHttpHealthCheck("/health/ready");
+                                 .WithHttpHealthCheck("/health/ready", endpointName: "http");
 
         builder.AddDotnetProject("postgres-worker", "../MVFC.Outbox.Playground.PostgreSql/MVFC.Outbox.Playground.PostgreSql.csproj", options => options.ExcludeLaunchProfile = true)
                .WithHttpEndpoint(name: "http")
