@@ -1,4 +1,4 @@
-namespace MVFC.Outbox.Playground.PostgreSql.Models;
+﻿namespace MVFC.Outbox.Playground.PostgreSql.Models;
 
 public sealed class HandledMessage
 {

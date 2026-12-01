@@ -1,10 +1,10 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing.Workers;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Processing;
 
@@ -12,35 +12,28 @@ public sealed class OutboxWorker(
     IServiceScopeFactory scopes, OutboxOptions options, TimeProvider clock, ILogger<OutboxWorker> logger)
     : BackgroundService
 {
+    private readonly OutboxCleanup _cleanup = new OutboxCleanup(options, clock);
+
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        using CancellationTokenSource budget = new(options.ShutdownDrainTimeout, clock);
+        using var budget = new CancellationTokenSource(options.ShutdownDrainTimeout, clock);
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
 
         await base.StopAsync(linked.Token).ConfigureAwait(false);
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var scope = scopes.CreateAsyncScope();
-        await using var disposal = scope.ConfigureAwait(false);
-        var capable = scope.ServiceProvider.GetRequiredService<IOutboxStore>() is IOutboxExecutionStore;
-        var slots = capable ? options.MaxDegreeOfParallelism ?? options.BatchSize : 1;
+        var slots = options.MaxDegreeOfParallelism ?? options.BatchSize;
 
-        if (!capable)
-        {
-            await RunSlotAsync(single: false, maintain: true, stoppingToken).ConfigureAwait(false);
-
-            return;
-        }
-
-        await Task.WhenAll(Enumerable.Range(0, slots).Select(_ => RunSlotAsync(single: true, maintain: false, stoppingToken))
-            .Append(RunMaintenanceAsync(stoppingToken))).ConfigureAwait(false);
+        return Task.WhenAll(Enumerable.Range(0, slots).Select(_ => RunSlotAsync(stoppingToken))
+            .Append(RunMaintenanceAsync(stoppingToken)));
     }
 
-    private async Task RunSlotAsync(bool single, bool maintain, CancellationToken stoppingToken)
+    private async Task RunSlotAsync(CancellationToken stoppingToken)
     {
-        SlotState state = new(single, maintain, clock.GetUtcNow());
+        var state = new SlotState();
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -58,8 +51,7 @@ public sealed class OutboxWorker(
             {
                 OutboxLog.CycleFailed(logger, exception);
 
-                state.Failures = Math.Min(state.Failures + 1, 30);
-                delay = Backoff(state.Failures, options.InfrastructureBackoffMax);
+                delay = Backoff(state.RecordFailure(), options.InfrastructureBackoffMax);
             }
 
             if (!await WaitAsync(delay, stoppingToken).ConfigureAwait(false))
@@ -70,26 +62,20 @@ public sealed class OutboxWorker(
     private async Task<TimeSpan> RunCycleAsync(SlotState state, CancellationToken token)
     {
         var scope = scopes.CreateAsyncScope();
+
         await using var disposal = scope.ConfigureAwait(false);
-        var retriesFirst = ++state.FreshBatches > options.FreshBatchesBeforeRetry;
 
-        if (retriesFirst)
-            state.FreshBatches = 0;
+        var retriesFirst = state.TakeRetryTurn(options);
 
-        var result = await DispatchAsync(scope.ServiceProvider, state.Single, retriesFirst, token).ConfigureAwait(false);
+        var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
 
-        state.EmptyCycles = result.Claimed == 0 ? Math.Min(state.EmptyCycles + 1, 30) : 0;
+        var result = await dispatcher.DispatchSingleAsync(retriesFirst, token).ConfigureAwait(false);
+
+        state.RecordResult(result);
 
         var delay = PollingDelay(result, state.EmptyCycles);
 
-        if (state.Maintain && clock.GetUtcNow() >= state.NextCleanup)
-        {
-            await CleanupAsync(scope.ServiceProvider, token).ConfigureAwait(false);
-
-            state.NextCleanup = clock.GetUtcNow() + options.CleanupInterval;
-        }
-
-        state.Failures = 0;
+        state.RecordSuccess();
 
         return delay;
     }
@@ -116,13 +102,6 @@ public sealed class OutboxWorker(
         return options.IdlePollMax is { } idle ? Backoff(emptyCycles, idle) : options.PollInterval;
     }
 
-    private static ValueTask<OutboxDispatchResult> DispatchAsync(IServiceProvider provider, bool single, bool retriesFirst, CancellationToken token)
-    {
-        var dispatcher = provider.GetRequiredService<OutboxDispatcher>();
-
-        return single ? dispatcher.DispatchSingleAsync(retriesFirst, token) : dispatcher.DispatchAsync(retriesFirst, token);
-    }
-
     private async Task RunMaintenanceAsync(CancellationToken token)
     {
         var failures = 0;
@@ -134,9 +113,12 @@ public sealed class OutboxWorker(
             try
             {
                 var scope = scopes.CreateAsyncScope();
+
                 await using var disposal = scope.ConfigureAwait(false);
 
-                await CleanupAsync(scope.ServiceProvider, token).ConfigureAwait(false);
+                var persistence = (IOutboxExecutionPersistence)scope.ServiceProvider.GetRequiredService<IOutboxPersistence>();
+
+                await _cleanup.RunAsync(persistence, token).ConfigureAwait(false);
 
                 failures = 0;
             }
@@ -153,20 +135,6 @@ public sealed class OutboxWorker(
             }
 
             if (!await WaitAsync(delay, token).ConfigureAwait(false))
-                break;
-        }
-    }
-
-    private async Task CleanupAsync(IServiceProvider provider, CancellationToken token)
-    {
-        var store = provider.GetRequiredService<IOutboxStore>();
-        var batches = store is IOutboxExecutionStore { SupportsCleanupBatching: true } ? options.CleanupBatchesPerCycle : 1;
-
-        for (var batch = 0; batch < batches; batch++)
-        {
-            token.ThrowIfCancellationRequested();
-
-            if (await store.DeleteExpiredAsync(clock.GetUtcNow().UtcDateTime, options.CleanupBatchSize, token).ConfigureAwait(false) < options.CleanupBatchSize)
                 break;
         }
     }

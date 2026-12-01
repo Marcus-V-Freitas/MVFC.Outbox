@@ -1,4 +1,4 @@
-namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
+﻿namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 
 public sealed class Customer
 {

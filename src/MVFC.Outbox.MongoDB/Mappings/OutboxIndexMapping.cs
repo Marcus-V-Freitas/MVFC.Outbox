@@ -1,5 +1,5 @@
-using MVFC.Outbox.Messages;
 using MongoDB.Driver;
+using MVFC.Outbox.Messages;
 
 namespace MVFC.Outbox.MongoDB.Mappings;
 
@@ -11,10 +11,10 @@ internal static class OutboxIndexMapping
 
         return
         [
-            new(keys.Ascending(x => x.Status).Ascending(x => x.IsTerminal).Ascending(x => x.NextAttemptAtUtc).Descending(x => x.Priority).Ascending(x => x.QueuedAtUtc), new() { Name = "ix_outbox_dispatch" }),
-            new(keys.Ascending(x => x.AggregateType).Ascending(x => x.AggregateId), new() { Name = "ix_outbox_aggregate" }),
-            new(keys.Ascending(x => x.LeaseUntilUtc), new() { Name = "ix_outbox_lease" }),
-            new(keys.Ascending(x => x.ExpiresAtUtc), new() { Name = "ix_outbox_ttl", ExpireAfter = TimeSpan.Zero }),
+            new CreateIndexModel<OutboxMessage>(keys.Ascending(x => x.Status).Ascending(x => x.IsTerminal).Ascending(x => x.NextAttemptAtUtc).Descending(x => x.Priority).Ascending(x => x.QueuedAtUtc), new CreateIndexOptions() { Name = "ix_outbox_dispatch" }),
+            new CreateIndexModel<OutboxMessage>(keys.Ascending(x => x.AggregateType).Ascending(x => x.AggregateId), new CreateIndexOptions() { Name = "ix_outbox_aggregate" }),
+            new CreateIndexModel<OutboxMessage>(keys.Ascending(x => x.LeaseUntilUtc), new CreateIndexOptions() { Name = "ix_outbox_lease" }),
+            new CreateIndexModel<OutboxMessage>(keys.Ascending(x => x.ExpiresAtUtc), new CreateIndexOptions() { Name = "ix_outbox_ttl", ExpireAfter = TimeSpan.Zero }),
         ];
     }
 }

@@ -19,6 +19,8 @@ Suporta .NET 10 e .NET 11.
 dotnet add package MVFC.Outbox.GcpPubSub
 ```
 
+A configuração do transporte permanece igual em 4.0.0. A Outbox usa uma única pipeline para todos os provedores e repete a confirmação sem reenviar a mensagem na mesma aquisição. Um crash ainda pode causar reentrega: mantenha os efeitos no destino idempotentes. Veja o [guia de migração](../../README.pt-BR.md#atualização-para-400).
+
 ## Configuração e uso
 
 Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).

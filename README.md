@@ -24,9 +24,9 @@ The application controls the business transaction. The library manages the Outbo
 ```mermaid
 flowchart TB
     App[Application transaction] --> Core[MVFC.Outbox]
-    Core --> Store[IOutboxStore]
-    Store --> EF[Shared EF adapter]
-    Store --> Driver[MongoDB Driver adapter]
+    Core --> Persistence[IOutboxPersistence]
+    Persistence --> EF[Shared EF adapter]
+    Persistence --> Driver[MongoDB Driver adapter]
     EF --> PG[PostgreSQL]
     EF --> MySQL[MySQL]
     EF --> MongoEF[MongoDB EF Core]
@@ -232,7 +232,7 @@ Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) in the
 | `Mode` | `ProducerOnly` | Publishes to storage. `ConsumerProducer` also starts dispatch and cleanup. |
 | `Topics` | `{}` | Destination GUID → physical broker topic name. Only the GUID is persisted. |
 | `HandlerRoutes` | `{}` | Destination GUID → stable aggregate alias registered with `MapAggregate`, such as `order`. |
-| `EnableLeaseRenewal` | `true` | Automatically renews message reservations (leases) in compatible stores registered through DI. Legacy stores remain supported. |
+| `EnableLeaseRenewal` | `true` | Automatically renews message reservations (leases). Disabling renewal keeps the same execution pipeline and bounds execution to the existing lease. |
 | `LeaseRenewalInterval` | `null` | `null` uses one third of `LeaseDuration`; only renews reservations that have not expired. Ignored when renewal is disabled. |
 | `ClockSkewTolerance` | `00:00:00` | Nonnegative margin for UTC clock differences; keep host clocks synchronized. Claims subtract the margin from the current time; writes by the reservation owner add it. |
 | `ConfirmationRetryAttempts` | `3` | Maximum total attempts, including the first, to save the same result or recover a transient lease-renewal failure. Does not rerun the handler or wait after the final failed attempt. |
@@ -244,7 +244,7 @@ Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) in the
 | `BatchSize` | `100` | Maximum messages reserved across all processing windows in a dispatch cycle. |
 | `MaxDegreeOfParallelism` | `null` | Maximum concurrent operations per dispatcher; `null` uses `BatchSize`. Does not guarantee ordering or limit concurrency across replicas. |
 | `ConfirmationTimeout` | `00:00:10` | Cooperative timeout for persisting the processing result; also reserves this margin within the lease. |
-| `BacklogSamplingInterval` | `null` | Interval for measuring queued messages (backlog); `null` disables collection. Enable only one collector per shared store, including in `ProducerOnly` mode. |
+| `BacklogSamplingInterval` | `null` | Interval for measuring queued messages (backlog); `null` disables collection. Enable only one collector per shared database, including in `ProducerOnly` mode. |
 | `MaximumEnqueueBatchSize` | `1000` | Maximum messages (`entities × destinations`) accepted in one enqueue request. |
 | `MaximumPayloadBytes` | `1000000` | UTF-8 JSON payload bytes per message; broker metadata overhead is additional. |
 | `MaximumAttempts` | `10` | Persisted failures, including the first failure, before automatic retries stop. The message remains available for backoffice. |
@@ -315,7 +315,7 @@ This complete `appsettings` example matches the three playgrounds. It explicitly
 }
 ```
 
-`Database` and `PubSub` in the playground configuration belong to provider configuration, not `OutboxOptions`. The Aspire AppHost configures worker mode and enables backlog sampling on one API per store.
+`Database` and `PubSub` in the playground configuration belong to provider configuration, not `OutboxOptions`. The Aspire AppHost configures worker mode and enables backlog sampling on one API per database.
 
 To override any option with environment variables, replace `:` with `__`: for example, `Outbox__PublishTimeout=00:00:45` or `Outbox__Topics__78214bd7-451a-4896-88be-08d7fcfdc32a=orders-created`.
 
@@ -344,7 +344,7 @@ Each persistence package provides an `Add*OutboxSchema` helper to initialize the
 | `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
 | `MVFC.Outbox.Messages` | `OutboxMessage`, `OutboxStatus`, `OutboxDestinationKind` |
 | `MVFC.Outbox.Handlers` | `IOutboxHandler<T>`, `OutboxHandlerContext<T>` |
-| `MVFC.Outbox.Persistence` | `IOutboxStore`, `IOutboxSchemaInitializer` |
+| `MVFC.Outbox.Persistence` | `IOutboxPersistence`, `IOutboxSchemaInitializer` |
 | `MVFC.Outbox.Processing` | `OutboxDispatcher`, `OutboxWorker`, `OutboxAdministration`, `RetryDelay` |
 | `MVFC.Outbox.Transport` | `IOutboxTransport` |
 | `MVFC.Outbox.Diagnostics` | Internal generated logging declarations |
@@ -379,7 +379,7 @@ Each package documents its configuration, schema initialization, migrations, exa
 
 During host shutdown, unconfirmed work remains recoverable after the lease expires.
 
-The dispatcher waits for operations that have already started before leaving the processing window. This also applies when shutdown interrupts result confirmation. It stops reserving new messages when the host token is cancelled.
+The dispatcher stops reserving messages when the host token is cancelled. Each started operation keeps its execution slot until it finishes. Definitive results can still be confirmed using a separate token bounded by `ShutdownDrainTimeout`, including when renewal is disabled.
 
 Completion still depends on the host's shutdown deadline and whether the process is forcibly terminated.
 
@@ -387,15 +387,34 @@ Cancellation is cooperative: handlers must pass the received token to their I/O 
 
 A timeout does not prove that an external effect failed or was rolled back. Use the stable message ID to make effects idempotent, so repeating a message does not repeat its effect. This is especially necessary when execution can outlast the lease.
 
+## Upgrading to 4.0.0
+
+The name **persistence** identifies the component that saves and reads Outbox records in your database. The previous execution path has been removed: all dispatchers now use the same scoped execution, lease handling, confirmation recovery and shutdown drain.
+
+| Previous API | Version 4.0.0 |
+|---|---|
+| `IOutboxStore` | `IOutboxPersistence` |
+| `IOutboxExecutionStore` | `IOutboxExecutionPersistence : IOutboxPersistence` |
+| `MongoOutboxStore` | `MongoOutboxPersistence` |
+| `EntityFrameworkOutboxStore<TContext>` | `EntityFrameworkOutboxPersistence<TContext>` |
+| `UseStore<T>()` / `HasStore` | `UsePersistence<T>()` / `HasPersistence` |
+| Direct dispatcher construction with a transport | Resolve from DI, or supply execution persistence and `IServiceScopeFactory` to the new constructor |
+
+The built-in `UseMongoDB`, `UseMongoDBEntityFramework`, `UsePostgreSql` and `UseMySql` configuration methods keep their names. Custom providers use `UsePersistence<MyPersistence>()`. Implement `IOutboxExecutionPersistence` for automatic or manual dispatch, even if renewal is disabled: confirmation needs durable-state reads. Only `ProducerOnly` can use a provider implementing just `IOutboxPersistence`.
+
+Recompile applications and custom providers; the public renames and constructor replacement break source and binary compatibility. No schema, serialized message, TTL or retention migration is needed. The metric name `outbox.store.operation.duration` remains stable; its `provider` tag reflects the renamed implementation classes, so update dashboards filtering those values. See the [package examples](src/MVFC.Outbox/README.md#custom-persistence-and-manual-dispatch) and [execution guide](EXECUTION.md#compatibility-and-verification).
+
+Manual dispatch applies `ConfirmationRetryAttempts` and returns inconclusive confirmations as `LostLeases`; it no longer propagates the first confirmation exception from the removed execution path. Started work drains during cancellation, and definitive results can be confirmed before the drain deadline. Delivery remains at least once.
+
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
 
-- One persistence provider: MongoDB Driver, MongoDB EF Core, PostgreSQL or MySQL. Pub/Sub is required only for messaging destinations; custom handlers run within the application.
+- One persistence provider: MongoDB Driver, MongoDB EF Core, PostgreSQL or MySQL. Custom providers must implement `IOutboxExecutionPersistence` to dispatch; `ProducerOnly` requires only `IOutboxPersistence`. Pub/Sub is required only for messaging destinations; custom handlers run within the application.
 
 - For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](global.json).
 
-  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](playground/README.md).
+  To build the packages, also install .NET 10 targeting support. CI installs only SDKs 10 and 11; the pinned tools use standard runtime roll-forward. Keep Docker running. See the [playground guide](playground/README.md) and [contribution setup](CONTRIBUTING.md).
 
 ## Contributing
 

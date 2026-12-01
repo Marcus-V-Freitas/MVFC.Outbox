@@ -20,6 +20,7 @@ public sealed class ExecutionConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
         Action<OutboxOptions>[] invalidate =
         [
             value => value.ConfirmationRetryAttempts = 0,
@@ -31,6 +32,7 @@ public sealed class ExecutionConfigurationTests
             value => value.InfrastructureBackoffMax = TimeSpan.Zero,
             value => value.IdlePollMax = TimeSpan.Zero,
         ];
+
         invalidate[scenario](options);
 
         // Act
@@ -48,6 +50,7 @@ public sealed class ExecutionConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
         options.EnableLeaseRenewal = false;
         options.LeaseRenewalInterval = TimeSpan.FromSeconds(seconds);
 
@@ -67,8 +70,10 @@ public sealed class ExecutionConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
         options.EnableLeaseRenewal = false;
         options.HandlerRoutes.Add(Guid.NewGuid(), "order");
+
         Action<OutboxOptions>[] invalidate =
         [
             value => value.ClockSkewTolerance = TimeSpan.FromSeconds(-1),
@@ -76,6 +81,7 @@ public sealed class ExecutionConfigurationTests
             value => value.PublishTimeout = value.LeaseDuration - value.ConfirmationTimeout,
             value => value.HandlerTimeout = value.LeaseDuration - value.ConfirmationTimeout,
         ];
+
         invalidate[scenario](options);
 
         // Act
@@ -90,14 +96,17 @@ public sealed class ExecutionConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
         options.PublishTimeout = options.LeaseDuration * 2;
         options.HandlerRoutes.Add(Guid.NewGuid(), "order");
         options.HandlerTimeout = options.LeaseDuration * 2;
 
         // Act
         var enabled = options.Validate;
+
         enabled.Should().NotThrow();
         options.EnableLeaseRenewal = false;
+
         var disabled = options.Validate;
 
         // Assert

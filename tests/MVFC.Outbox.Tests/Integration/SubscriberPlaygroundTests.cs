@@ -1,12 +1,11 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text;
 using FluentAssertions;
-using Sample = MVFC.Outbox.Playground.Subscriber;
-using MVFC.Outbox.Playground.Subscriber.Models;
 using Microsoft.AspNetCore.Mvc.Testing;
+using MVFC.Outbox.Playground.Subscriber.Models;
 using Xunit;
+using Sample = MVFC.Outbox.Playground.Subscriber;
 
 namespace MVFC.Outbox.Tests.Integration;
 
@@ -16,18 +15,23 @@ public sealed class SubscriberPlaygroundTests
     public async Task Should_decode_push_deliveries_acknowledge_them_and_keep_only_the_last_hundred()
     {
         // Arrange
-        using WebApplicationFactory<Sample.Program> factory = new();
+        using var factory = new WebApplicationFactory<Sample.Program>();
+
         using var client = factory.CreateClient();
+
         var token = TestContext.Current.CancellationToken;
 
         // Act
         for (var index = 0; index < 101; index++)
         {
             var message = new PushMessage(index.ToString(CultureInfo.InvariantCulture), Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"id\":42}")));
+
             using var response = await client.PostAsJsonAsync("/messages",
                 new PushRequest(message, "projects/outbox-playground/subscriptions/orders-created-observer"), token);
+
             response.StatusCode.Should().Be(HttpStatusCode.NoContent);
         }
+
         var deliveries = await client.GetFromJsonAsync<Delivery[]>("/messages", token);
 
         // Assert

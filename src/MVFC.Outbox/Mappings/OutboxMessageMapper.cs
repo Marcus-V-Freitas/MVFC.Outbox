@@ -13,10 +13,11 @@ internal sealed class OutboxMessageMapper(AggregateRegistry aggregates, OutboxOp
 {
     internal List<OutboxMessage> Map(OutboxEnqueueContext context)
     {
-        var totalMessages = context.Request.Entities.Count * context.TopicIds.Count;
+        var totalMessages = context.Publication.Entities.Count * context.TopicIds.Count;
+
         List<OutboxMessage> messages = [with(totalMessages)];
 
-        for (var i = 0; i < context.Request.Entities.Count; i++)
+        for (var i = 0; i < context.Publication.Entities.Count; i++)
         {
             var entity = PrepareEntity(context, i);
 
@@ -29,58 +30,43 @@ internal sealed class OutboxMessageMapper(AggregateRegistry aggregates, OutboxOp
 
     private PreparedEntity PrepareEntity(OutboxEnqueueContext request, int index)
     {
-        var entity = request.Request.Entities[index] ?? throw new ArgumentException("A batch cannot contain null entities.", nameof(request));
+        var publication = request.Publication;
+
+        var entity = publication.Entities[index] ?? throw new ArgumentException("A batch cannot contain null entities.", nameof(request));
+
         var mapping = aggregates.Get(entity.GetType());
 
-        ValidateHandlerRoute(request, mapping);
-
-        var aggregateId = GetAggregateId(entity, mapping);
-        var payload = SerializePayload(entity);
-
-        return new(aggregateId, mapping, payload);
-    }
-
-    private static void ValidateHandlerRoute(OutboxEnqueueContext request, AggregateMapping mapping)
-    {
-        if (request.Request.DestinationKind == OutboxDestinationKind.Handler &&
+        if (publication.DestinationKind == OutboxDestinationKind.Handler &&
             request.TopicIds.Any(topicId => !string.Equals(request.Destinations[topicId], mapping.AggregateType, StringComparison.Ordinal)))
         {
             throw new ArgumentException("The handler route does not match the entity's registered type alias.", nameof(request));
         }
-    }
 
-    private static string GetAggregateId(object request, AggregateMapping mapping)
-    {
-        var aggregateId = mapping.GetId(request);
+        var aggregateId = mapping.GetId(entity);
 
         if (string.IsNullOrWhiteSpace(aggregateId) || aggregateId.Length > 256)
             throw new ArgumentException("The aggregate ID must contain between 1 and 256 characters.", nameof(request));
 
-        return aggregateId;
-    }
-
-    private string SerializePayload(object request)
-    {
-        var payload = JsonSerializer.Serialize(request, request.GetType(), JsonSerializerOptions.Web);
+        var payload = JsonSerializer.Serialize(entity, entity.GetType(), JsonSerializerOptions.Web);
 
         if (Encoding.UTF8.GetByteCount(payload) > options.MaximumPayloadBytes)
             throw new ArgumentException("The serialized payload exceeds the configured byte limit.", nameof(request));
 
-        return payload;
+        return new PreparedEntity(aggregateId, mapping, payload);
     }
 
-    private static OutboxMessage CreateMessage(OutboxEnqueueContext context, PreparedEntity entity, int entityIndex, int topicIndex) => new()
+    private static OutboxMessage CreateMessage(OutboxEnqueueContext context, PreparedEntity entity, int entityIndex, int topicIndex) => new OutboxMessage()
     {
-        Id = context.Request.MessageIds?[entityIndex * context.TopicIds.Count + topicIndex] ?? Guid.NewGuid(),
+        Id = context.Publication.MessageIds?[entityIndex * context.TopicIds.Count + topicIndex] ?? Guid.NewGuid(),
         TopicId = context.TopicIds[topicIndex],
-        DestinationKind = context.Request.DestinationKind,
+        DestinationKind = context.Publication.DestinationKind,
         AggregateId = entity.AggregateId,
         AggregateType = entity.Mapping.AggregateType,
         MessageType = entity.Mapping.AggregateType,
         Payload = entity.Payload,
-        ProjectId = context.Request.ProjectId,
+        ProjectId = context.Publication.ProjectId,
         AttributesJson = context.AttributesJson,
-        Priority = context.Request.Priority,
+        Priority = context.Publication.Priority,
         CreatedAtUtc = context.CreatedAtUtc,
         QueuedAtUtc = context.CreatedAtUtc,
         NextAttemptAtUtc = context.CreatedAtUtc,

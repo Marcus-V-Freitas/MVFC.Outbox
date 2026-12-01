@@ -1,4 +1,4 @@
-using MVFC.Outbox.Extensions;
+﻿using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 using MVFC.Outbox.Publishing;
 

@@ -7,22 +7,17 @@ using Wolverine.Transports.Sending;
 namespace MVFC.Outbox.Wolverine;
 
 /// <summary>Uses explicitly configured inline endpoints; the Outbox remains the only durable queue.</summary>
-public sealed class WolverineOutboxTransport : IOutboxTransport
+public sealed class WolverineOutboxTransport(IWolverineRuntime runtime, IOutboxEndpointResolver endpoints, IWolverineOutboxSender? sender) : IOutboxTransport
 {
-    private readonly IWolverineRuntime _runtime;
-    private readonly IOutboxEndpointResolver _endpoints;
-    private readonly IWolverineOutboxSender? _sender;
+    private readonly IWolverineRuntime _runtime = runtime;
+
+    private readonly IOutboxEndpointResolver _endpoints = endpoints;
+
+    private readonly IWolverineOutboxSender? _sender = sender;
 
     public WolverineOutboxTransport(IWolverineRuntime runtime, IOutboxEndpointResolver endpoints)
         : this(runtime, endpoints, sender: null)
     {
-    }
-
-    public WolverineOutboxTransport(IWolverineRuntime runtime, IOutboxEndpointResolver endpoints, IWolverineOutboxSender? sender)
-    {
-        _runtime = runtime;
-        _endpoints = endpoints;
-        _sender = sender;
     }
 
     public async ValueTask PublishAsync(OutboxMessage message, string topic, CancellationToken cancellationToken)
@@ -33,6 +28,7 @@ public sealed class WolverineOutboxTransport : IOutboxTransport
         cancellationToken.ThrowIfCancellationRequested();
 
         var destination = _endpoints.Resolve(topic, message.ProjectId);
+
         var agent = _runtime.Endpoints.GetOrBuildSendingAgent(destination);
 
         if (agent is not InlineSendingAgent inline)

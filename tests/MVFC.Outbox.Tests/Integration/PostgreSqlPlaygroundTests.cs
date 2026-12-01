@@ -1,16 +1,15 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
-using Sample = MVFC.Outbox.Playground.PostgreSql;
 using MVFC.Outbox.Playground.PostgreSql.Models;
 using MVFC.Outbox.Tests.Support;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
+using Sample = MVFC.Outbox.Playground.PostgreSql;
 
 namespace MVFC.Outbox.Tests.Integration;
 
@@ -26,8 +25,11 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
     {
         // Arrange
         var (connection, databaseName) = Settings();
-        using PlaygroundFactory<Sample.Program> factory = new(connection, databaseName);
+
+        using var factory = new PlaygroundFactory<Sample.Program>(connection, databaseName);
+
         using var client = factory.CreateClient();
+
         var requests = Enumerable.Range(0, count)
             .Select(index => new CreateOrder($"Customer {index + 1}", 123.45m)).ToArray();
 
@@ -35,15 +37,22 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
         using var response = batch
             ? await client.PostAsJsonAsync("/orders/batch", requests, Token)
             : await client.PostAsJsonAsync("/orders", requests[0], Token);
+
         response.EnsureSuccessStatusCode();
 
         // Assert
         await using var database = Database(connection);
+
         var messages = await database.Set<OutboxMessage>().AsNoTracking().ToListAsync(Token);
+
         var orders = await database.Orders.AsNoTracking().ToListAsync(Token);
+
         var customers = await database.Customers.AsNoTracking().ToListAsync(Token);
+
         var receipts = await database.HandledMessages.CountAsync(Token);
+
         var processed = false;
+
         messages.Should().HaveCount(count * 4).And.OnlyContain(message =>
             message.Status == (processed ? OutboxStatus.Processed : OutboxStatus.Pending));
         orders.Should().HaveCount(count).And.OnlyContain(order =>
@@ -51,6 +60,7 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
         customers.Should().HaveCount(count).And.OnlyContain(customer => customer.Name.StartsWith("Customer "));
         customers.Select(customer => customer.Id).Should().BeEquivalentTo(orders.Select(order => order.CustomerId));
         receipts.Should().Be(processed ? count : 0);
+
         foreach (var orderMessages in messages.Where(message => message.AggregateType == "order").GroupBy(message => message.AggregateId))
         {
             orderMessages.Should().HaveCount(3);
@@ -74,16 +84,24 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
     {
         // Arrange
         var (connection, databaseName) = Settings();
-        using PlaygroundFactory<Sample.Program> producer = new(connection, databaseName);
+
+        using var producer = new PlaygroundFactory<Sample.Program>(connection, databaseName);
+
         using var producerClient = producer.CreateClient();
+
         using var response = await producerClient.PostAsJsonAsync("/orders", new CreateOrder("Customer 1", 123.45m), Token);
+
         response.EnsureSuccessStatusCode();
 
         // Act
-        using PlaygroundFactory<Sample.Program> consumer = new(connection, databaseName, "ConsumerProducer");
+        using var consumer = new PlaygroundFactory<Sample.Program>(connection, databaseName, "ConsumerProducer");
+
         using var consumerClient = consumer.CreateClient();
+
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
         stopping.CancelAfter(TimeSpan.FromSeconds(40));
+
         while (!stopping.Token.IsCancellationRequested)
         {
             var pendingMessages = await consumerClient.GetFromJsonAsync<OutboxMessage[]>("/outbox", stopping.Token);
@@ -98,23 +116,37 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
 
         // Assert
         await using var database = Database(connection);
+
         var messages = await database.Set<OutboxMessage>().AsNoTracking().ToListAsync(Token);
+
         var orders = await database.Orders.AsNoTracking().ToListAsync(Token);
+
         var customers = await database.Customers.AsNoTracking().ToListAsync(Token);
+
         var receipts = await database.HandledMessages.CountAsync(Token);
+
         messages.Should().HaveCount(4).And.OnlyContain(message => message.Status == OutboxStatus.Processed);
         customers.Should().ContainSingle();
         receipts.Should().Be(1);
+
         var message = messages.Single(message => message.DestinationKind == OutboxDestinationKind.Handler);
+
         var order = JsonSerializer.Deserialize<Order>(message.Payload, JsonSerializerOptions.Web)!;
-        OutboxHandlerContext<Order> context = new(
+
+        var context = new OutboxHandlerContext<Order>(
             message.Id, message.TopicId, message.AggregateId, message.AggregateType, 2, order);
-        Sample.ProcessOrderHandler handler = new(database);
+
+        var handler = new Sample.ProcessOrderHandler(database);
+
         await handler.HandleAsync(context, Token);
+
         var persisted = await database.Orders.AsNoTracking().SingleAsync(Token);
+
         persisted.ProcessingCount.Should().Be(1);
         orders.Should().ContainSingle().Which.Processed.Should().BeTrue();
+
         var observed = await producerClient.GetFromJsonAsync<Order[]>("/orders", Token);
+
         observed.Should().ContainSingle().Which.ProcessingCount.Should().Be(1);
     }
 
@@ -123,12 +155,16 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
     {
         // Arrange
         var (connection, databaseName) = Settings();
-        using PlaygroundFactory<Sample.Program> factory = new(connection, databaseName);
+
+        using var factory = new PlaygroundFactory<Sample.Program>(connection, databaseName);
+
         using var client = factory.CreateClient();
 
         // Act
         using var response = await client.PostAsJsonAsync("/customers", new CreateCustomer("Alice"), Token);
+
         var customer = await response.Content.ReadFromJsonAsync<Customer>(Token);
+
         var messages = await client.GetFromJsonAsync<OutboxMessage[]>("/outbox", Token);
 
         // Assert
@@ -151,15 +187,22 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
     {
         // Arrange
         var (connection, databaseName) = Settings();
-        using PlaygroundFactory<Sample.Program> factory = new(connection, databaseName);
+
+        using var factory = new PlaygroundFactory<Sample.Program>(connection, databaseName);
+
         using var failing = factory.WithWebHostBuilder(host => host.ConfigureTestServices(services =>
         {
             var options = (OutboxOptions)services.Single(service => service.ServiceType == typeof(OutboxOptions)).ImplementationInstance!;
+
             options.MaximumPayloadBytes = 256;
         }));
+
         using var client = failing.CreateClient();
+
         var name = new string('a', 1000);
+
         var request = new CreateOrder(name, 123.45m);
+
         object body = endpoint switch
         {
             "/orders/batch" => new[] { request },
@@ -174,19 +217,24 @@ public sealed class PostgreSqlPlaygroundTests(InfrastructureFixture fixture)
         response.StatusCode.Should().Be(System.Net.HttpStatusCode.InternalServerError);
         (await client.GetFromJsonAsync<Order[]>("/orders", Token)).Should().BeEmpty();
         (await client.GetFromJsonAsync<OutboxMessage[]>("/outbox", Token)).Should().BeEmpty();
+
         await using var database = Database(connection);
+
         (await database.Customers.CountAsync(Token)).Should().Be(0);
     }
-    private static Sample.ApplicationDbContext Database(string connection) => new(
+
+    private static Sample.ApplicationDbContext Database(string connection) => new Sample.ApplicationDbContext(
         new DbContextOptionsBuilder<Sample.ApplicationDbContext>().UseNpgsql(connection).Options);
 
     private (string Connection, string Database) Settings()
     {
         var database = "postgresql_playground_" + Guid.NewGuid().ToString("N");
+
         var connection = new NpgsqlConnectionStringBuilder(fixture.PostgreSql.GetConnectionString())
         {
             Database = database
         }.ConnectionString;
+
         return (connection, database);
     }
 }

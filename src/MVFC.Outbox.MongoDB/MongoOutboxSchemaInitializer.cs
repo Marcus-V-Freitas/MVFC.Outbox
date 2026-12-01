@@ -1,7 +1,7 @@
+using MongoDB.Driver;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.MongoDB.Mappings;
 using MVFC.Outbox.Persistence;
-using MongoDB.Driver;
 
 namespace MVFC.Outbox.MongoDB;
 

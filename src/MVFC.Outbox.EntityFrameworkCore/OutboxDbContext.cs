@@ -1,6 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Messages;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.EntityFrameworkCore;
 

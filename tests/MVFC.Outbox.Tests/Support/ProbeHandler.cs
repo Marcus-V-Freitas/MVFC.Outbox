@@ -9,6 +9,7 @@ public sealed class ProbeHandler(HandlerProbe probe, HandlerDependency dependenc
         probe.Calls.Add(context);
         probe.Scopes.Add(dependency.Id);
         probe.Entered.TrySetResult();
+
         return probe.Behavior(context, cancellationToken);
     }
 }

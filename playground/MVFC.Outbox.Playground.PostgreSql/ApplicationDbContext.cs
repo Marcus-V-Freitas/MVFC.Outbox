@@ -1,7 +1,6 @@
-using MVFC.Outbox.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Playground.PostgreSql.Models;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.PostgreSql;
 

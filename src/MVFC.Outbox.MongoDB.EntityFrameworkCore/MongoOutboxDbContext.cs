@@ -1,8 +1,7 @@
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.EntityFrameworkCore.Extensions;
-using MVFC.Outbox.Messages;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Messages;
 
 namespace MVFC.Outbox.MongoDB.EntityFrameworkCore;
 

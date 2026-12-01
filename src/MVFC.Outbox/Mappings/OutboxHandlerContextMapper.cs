@@ -11,7 +11,7 @@ internal static class OutboxHandlerContextMapper
         var message = JsonSerializer.Deserialize<TMessage>(envelope.Payload, JsonSerializerOptions.Web)
             ?? throw new JsonException("The Outbox payload cannot be null.");
 
-        return new(
+        return new OutboxHandlerContext<TMessage>(
             envelope.Id,
             envelope.TopicId,
             envelope.AggregateId,

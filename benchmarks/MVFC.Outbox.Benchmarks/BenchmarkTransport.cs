@@ -1,4 +1,4 @@
-using MVFC.Outbox.Messages;
+﻿using MVFC.Outbox.Messages;
 using MVFC.Outbox.Transport;
 
 namespace MVFC.Outbox.Benchmarks;

@@ -1,5 +1,8 @@
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.Extensions;
@@ -9,9 +12,6 @@ using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Xunit;
 
@@ -20,6 +20,7 @@ namespace MVFC.Outbox.Tests.Unit;
 public sealed class OutboxHandlerTests
 {
     private static readonly Guid _routeId = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static readonly int[] _expectation = [1, 2];
@@ -29,9 +30,12 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         var message = HandlerMessage();
+
         message.SchemaVersion = 2;
         await StageAsync(provider, message);
+
         await using var worker = provider.CreateAsyncScope();
 
         // Act
@@ -40,7 +44,9 @@ public sealed class OutboxHandlerTests
         // Assert
         result.Failed.Should().Be(1);
         provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
-        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+
+        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
+
         error.IsTerminal.Should().BeTrue();
         error.LastErrorCode.Should().Be("HandlerSchemaVersionUnsupported");
     }
@@ -50,9 +56,11 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         await using (var producer = provider.CreateAsyncScope())
         {
             var publisher = producer.ServiceProvider.GetRequiredService<IOutboxPublisher>();
+
             await publisher.For(TestData.Order()).ToHandler(_routeId)
                 .WithProjectId("another-project")
                 .WithAttributes(new Dictionary<string, string> { ["source"] = "checkout" })
@@ -62,11 +70,14 @@ public sealed class OutboxHandlerTests
 
         // Act
         await using var worker = provider.CreateAsyncScope();
+
         var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
 
         // Assert
         result.Processed.Should().Be(1);
+
         var context = provider.GetRequiredService<HandlerProbe>().Calls.Should().ContainSingle().Subject;
+
         context.ProjectId.Should().Be("another-project");
         context.Attributes.Should().Contain("source", "checkout");
     }
@@ -78,18 +89,23 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         var message = HandlerMessage();
+
         message.AttributesJson = json;
         await StageAsync(provider, message);
 
         // Act
         await using var worker = provider.CreateAsyncScope();
+
         var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
 
         // Assert
         result.Failed.Should().Be(1);
         provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
-        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+
+        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
+
         error.LastErrorCode.Should().Be(nameof(JsonException));
         error.IsTerminal.Should().BeFalse();
     }
@@ -99,12 +115,17 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider();
+
         var probe = provider.GetRequiredService<HandlerProbe>();
+
         var first = TestData.Order();
+
         var second = new TestOrder(Guid.NewGuid(), "second");
+
         await using (var producer = provider.CreateAsyncScope())
         {
             var publisher = producer.ServiceProvider.GetRequiredService<IOutboxPublisher>();
+
             await publisher.ForEach(new[] { first, second }).ToHandler(_routeId).EnqueueAsync(Token);
             await publisher.For(first).ToHandler(_routeId).To(TestData.TopicId).EnqueueAsync(Token);
             await producer.ServiceProvider.GetRequiredService<OutboxDbContext>().SaveChangesAsync(Token);
@@ -112,6 +133,7 @@ public sealed class OutboxHandlerTests
 
         // Act
         await using var worker = provider.CreateAsyncScope();
+
         var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
 
         // Assert
@@ -134,17 +156,22 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         var message = HandlerMessage();
+
         message.Payload = payload;
         await StageAsync(provider, message);
 
         // Act
         await using var worker = provider.CreateAsyncScope();
+
         var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
 
         // Assert
         result.Failed.Should().Be(1);
-        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+
+        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
+
         error.LastErrorCode.Should().Be(nameof(JsonException));
         error.ExpiresAtUtc.Should().BeNull();
         error.IsTerminal.Should().BeFalse();
@@ -156,27 +183,37 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         var probe = provider.GetRequiredService<HandlerProbe>();
+
         probe.Behavior = (_, _) => ValueTask.FromException(new IOException("private detail"));
+
         var message = HandlerMessage();
+
         await StageAsync(provider, message);
 
         // Act
         await using (var first = provider.CreateAsyncScope())
         {
             (await first.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token)).Failed.Should().Be(1);
-            var error = (await first.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+
+            var error = (await first.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
+
             provider.GetRequiredService<FixedTimeProvider>().Now = new DateTimeOffset(error.NextAttemptAtUtc);
         }
         probe.Behavior = (_, _) => ValueTask.CompletedTask;
+
         await using var retry = provider.CreateAsyncScope();
+
         var result = await retry.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(true, Token);
 
         // Assert
         result.Published.Should().Be(1);
         probe.Calls.Select(x => x.MessageId).Should().OnlyContain(id => id == message.Id);
         probe.Calls.Select(x => x.Attempt).Should().BeEquivalentTo(_expectation);
+
         var persisted = await retry.ServiceProvider.GetRequiredService<OutboxDbContext>().Messages.AsNoTracking().SingleAsync(Token);
+
         persisted.Status.Should().Be(OutboxStatus.Processed);
         persisted.LastErrorCode.Should().BeNull();
     }
@@ -191,6 +228,7 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(handler: scenario != 0, transport: scenario != 4);
+
         var message = HandlerMessage();
 
         if (scenario == 1)
@@ -209,11 +247,14 @@ public sealed class OutboxHandlerTests
 
         // Act
         await using var worker = provider.CreateAsyncScope();
+
         var result = await worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token);
 
         // Assert
         result.Failed.Should().Be(1);
-        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+
+        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
+
         error.LastErrorCode.Should().Be(code);
         error.IsTerminal.Should().BeTrue();
         provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
@@ -228,22 +269,30 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         var probe = provider.GetRequiredService<HandlerProbe>();
+
         probe.Behavior = (_, token) => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, token));
         await StageAsync(provider, HandlerMessage());
+
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
         await using var worker = provider.CreateAsyncScope();
 
         // Act
         var dispatch = worker.ServiceProvider.GetRequiredService<OutboxDispatcher>()
             .DispatchAsync(cancellationToken: stopping.Token).AsTask();
+
         await probe.Entered.Task.WaitAsync(Token);
         stopping.Cancel();
+
         var act = async () => await dispatch;
 
         // Assert
         await act.Should().ThrowAsync<OperationCanceledException>();
+
         var message = await worker.ServiceProvider.GetRequiredService<OutboxDbContext>().Messages.AsNoTracking().SingleAsync(Token);
+
         message.Status.Should().Be(OutboxStatus.Pending);
         message.LeaseToken.Should().NotBeNull();
         probe.DisposedScopes.Should().BeEquivalentTo(probe.Scopes);
@@ -253,7 +302,8 @@ public sealed class OutboxHandlerTests
     public void Should_reject_duplicate_handler_registration()
     {
         // Arrange
-        OutboxBuilder builder = new(new ServiceCollection(), TestData.Options(), new());
+        var builder = new OutboxBuilder(new ServiceCollection(), TestData.Options(), new Aggregates.AggregateRegistry());
+
         builder.MapAggregate<TestOrder, Guid>(x => x.Id, "order").Handle<TestOrder, ProbeHandler>();
 
         // Act
@@ -267,25 +317,34 @@ public sealed class OutboxHandlerTests
     public async Task Should_apply_the_handler_timeout_and_schedule_a_retry()
     {
         // Arrange
-        ManualTimeProvider clock = new();
+        var clock = new ManualTimeProvider();
+
         await using var provider = Provider(transport: false, executionClock: clock);
+
         var options = provider.GetRequiredService<OutboxOptions>();
+
         options.HandlerTimeout = TimeSpan.FromSeconds(7);
         provider.GetRequiredService<HandlerProbe>().Behavior =
             (_, token) => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, token));
         await StageAsync(provider, HandlerMessage());
+
         await using var worker = provider.CreateAsyncScope();
 
         // Act
         var dispatch = worker.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token).AsTask();
+
         var timer = await clock.NextTimerAsync(Token);
+
         timer.Fire();
+
         var result = await dispatch;
 
         // Assert
         result.Failed.Should().Be(1);
         clock.DueTimes.Should().Contain(options.HandlerTimeout);
-        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxStore>().GetErrorsAsync(1, Token)).Single();
+
+        var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
+
         error.LastErrorCode.Should().Be("ExecutionTimeout");
         error.NextAttemptAtUtc.Should().BeAfter(clock.Now.UtcDateTime);
     }
@@ -297,6 +356,7 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         var options = TestData.Options();
+
         options.HandlerRoutes.Add(_routeId, "order");
         options.HandlerTimeout = nonpositive ? TimeSpan.Zero : options.LeaseDuration;
         options.EnableLeaseRenewal = false;
@@ -311,14 +371,17 @@ public sealed class OutboxHandlerTests
     /// <summary>Builds a scoped service provider sharing the same in-memory database name across scopes.</summary>
     private static ServiceProvider Provider(bool handler = true, bool transport = true, TimeProvider? executionClock = null)
     {
-        ServiceCollection services = new();
+        var services = new ServiceCollection();
+
         var clock = new FixedTimeProvider();
+
         services.AddSingleton(clock);
         services.AddSingleton<TimeProvider>(executionClock ?? clock);
         services.AddSingleton<HandlerProbe>();
         services.AddScoped<HandlerDependency>();
 
         var name = Guid.NewGuid().ToString();
+
         services.AddDbContext<OutboxDbContext>(options => options.UseInMemoryDatabase(name));
 
         if (transport)
@@ -329,15 +392,17 @@ public sealed class OutboxHandlerTests
             ["Outbox:Topics:" + TestData.TopicId] = "orders-created",
             ["Outbox:HandlerRoutes:" + _routeId] = "order"
         }).Build();
+
         services.AddOutbox(configuration, builder =>
         {
             builder.ConsumerProducer()
                 .MapAggregate<TestOrder, Guid>(x => x.Id, "order")
-                .UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>();
+                .UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>();
 
             if (handler)
                 builder.Handle<TestOrder, ProbeHandler>();
         });
+
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
@@ -346,8 +411,10 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         await using var provider = Provider(transport: false);
+
         provider.GetRequiredService<HandlerProbe>().ThrowOnDispose = true;
         await StageAsync(provider, HandlerMessage());
+
         await using var worker = provider.CreateAsyncScope();
 
         // Act
@@ -361,16 +428,19 @@ public sealed class OutboxHandlerTests
     private static OutboxMessage HandlerMessage()
     {
         var message = TestData.Message();
+
         message.DestinationKind = OutboxDestinationKind.Handler;
         message.TopicId = _routeId;
         message.Payload = JsonSerializer.Serialize(TestData.Order(), JsonSerializerOptions.Web);
+
         return message;
     }
 
     private static async Task StageAsync(ServiceProvider provider, OutboxMessage message)
     {
         await using var scope = provider.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IOutboxStore>().StageAsync(new[] { message }, Token);
+
+        await scope.ServiceProvider.GetRequiredService<IOutboxPersistence>().StageAsync(new[] { message }, Token);
         await scope.ServiceProvider.GetRequiredService<OutboxDbContext>().SaveChangesAsync(Token);
     }
 }

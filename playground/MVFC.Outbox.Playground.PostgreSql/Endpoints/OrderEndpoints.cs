@@ -1,7 +1,7 @@
+﻿using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Playground.PostgreSql.Models;
 using MVFC.Outbox.Publishing;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.PostgreSql.Endpoints;
 
@@ -11,8 +11,11 @@ public static class OrderEndpoints
     public static WebApplication MapOrderEndpoints(this WebApplication app)
     {
         var ordersCreated = Guid.Parse("78214bd7-451a-4896-88be-08d7fcfdc32a");
+
         var ordersAudited = Guid.Parse("3b914e8e-e144-4f70-a520-e7d30dbe5bca");
+
         var customersRegistered = Guid.Parse("cba725ac-b030-44f0-943a-0500131d3344");
+
         var processOrder = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
 
         app.MapPost("/orders", async (
@@ -22,6 +25,7 @@ public static class OrderEndpoints
             CancellationToken cancellationToken) =>
         {
             var customer = new Customer { Id = Guid.NewGuid(), Name = request.CustomerName };
+
             var order = new Order { Id = Guid.NewGuid(), CustomerId = customer.Id, Total = request.Total };
 
             await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
@@ -48,6 +52,7 @@ public static class OrderEndpoints
             var customers = requests
                 .Select(request => new Customer { Id = Guid.NewGuid(), Name = request.CustomerName })
                 .ToArray();
+
             var orders = requests.Select((request, index) => new Order
             {
                 Id = Guid.NewGuid(),

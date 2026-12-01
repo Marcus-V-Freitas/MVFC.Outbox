@@ -1,5 +1,5 @@
+﻿using MongoDB.Driver;
 using MVFC.Outbox.Messages;
-using MongoDB.Driver;
 
 namespace MVFC.Outbox.Playground.MongoDB.Endpoints;
 

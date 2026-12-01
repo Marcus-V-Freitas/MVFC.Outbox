@@ -24,9 +24,9 @@ A aplicação controla a transação de negócio. A biblioteca gerencia o regist
 ```mermaid
 flowchart TB
     App[Transação da aplicação] --> Core[MVFC.Outbox]
-    Core --> Store[IOutboxStore]
-    Store --> EF[Adaptador EF compartilhado]
-    Store --> Driver[Adaptador MongoDB Driver]
+    Core --> Persistence[IOutboxPersistence]
+    Persistence --> EF[Adaptador EF compartilhado]
+    Persistence --> Driver[Adaptador MongoDB Driver]
     EF --> PG[PostgreSQL]
     EF --> MySQL[MySQL]
     EF --> MongoEF[MongoDB EF Core]
@@ -235,7 +235,7 @@ Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) na se�
 | `Mode` | `ProducerOnly` | Grava publicações na base. `ConsumerProducer` também inicia processamento e limpeza. |
 | `Topics` | `{}` | GUID do destino → nome físico do tópico no broker. Apenas o GUID é persistido. |
 | `HandlerRoutes` | `{}` | GUID do destino → alias estável do agregado registrado com `MapAggregate`, como `order`. |
-| `EnableLeaseRenewal` | `true` | Renova automaticamente as reservas de mensagens (leases) nos provedores compatíveis registrados por DI. Provedores antigos continuam suportados. |
+| `EnableLeaseRenewal` | `true` | Renova automaticamente as reservas de mensagens (leases). Desabilitar a renovação mantém a mesma pipeline e limita a execução ao lease existente. |
 | `LeaseRenewalInterval` | `null` | `null` usa um terço de `LeaseDuration`; renova apenas reservas que ainda não expiraram. É ignorado quando a renovação está desabilitada. |
 | `ClockSkewTolerance` | `00:00:00` | Margem não negativa para diferenças entre relógios UTC; mantenha os hosts sincronizados. Reservas subtraem a margem do horário atual; gravações pelo responsável pela reserva somam a margem. |
 | `ConfirmationRetryAttempts` | `3` | Total máximo de tentativas, incluindo a primeira, para gravar o mesmo resultado ou recuperar uma falha transitória de renovação do lease. Não reexecuta o handler nem espera após a última tentativa malsucedida. |
@@ -349,7 +349,7 @@ Cada pacote de persistência oferece um helper `Add*OutboxSchema` para inicializ
 | `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
 | `MVFC.Outbox.Messages` | `OutboxMessage`, `OutboxStatus`, `OutboxDestinationKind` |
 | `MVFC.Outbox.Handlers` | `IOutboxHandler<T>`, `OutboxHandlerContext<T>` |
-| `MVFC.Outbox.Persistence` | `IOutboxStore`, `IOutboxSchemaInitializer` |
+| `MVFC.Outbox.Persistence` | `IOutboxPersistence`, `IOutboxSchemaInitializer` |
 | `MVFC.Outbox.Processing` | `OutboxDispatcher`, `OutboxWorker`, `OutboxAdministration`, `RetryDelay` |
 | `MVFC.Outbox.Transport` | `IOutboxTransport` |
 | `MVFC.Outbox.Diagnostics` | Declarações internas de logging gerado |
@@ -384,7 +384,7 @@ Cada pacote documenta sua própria configuração, inicialização de schema, mi
 
 Durante o encerramento do host, o trabalho não confirmado continua recuperável após a expiração do lease.
 
-O dispatcher aguarda as operações já iniciadas antes de sair da janela de processamento. Isso também vale quando o encerramento interrompe a confirmação dos resultados. Ele para de reservar novas mensagens quando o token do host é cancelado.
+O dispatcher para de reservar mensagens quando o token do host é cancelado. Cada operação iniciada mantém seu slot até terminar. Resultados definitivos ainda podem ser confirmados com um token separado, limitado por `ShutdownDrainTimeout`, inclusive com renovação desabilitada.
 
 A conclusão ainda depende do prazo de encerramento do host e de o processo não ser terminado à força.
 
@@ -392,15 +392,34 @@ O cancelamento é cooperativo: handlers precisam passar o token recebido às ope
 
 Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
 
+## Atualização para 4.0.0
+
+O nome **persistência** identifica o componente que grava e consulta os registros da Outbox no banco. O fluxo anterior de execução foi removido: todos os dispatchers agora usam os mesmos escopos, controle de lease, recuperação da confirmação e drenagem no encerramento.
+
+| API anterior | Versão 4.0.0 |
+|---|---|
+| `IOutboxStore` | `IOutboxPersistence` |
+| `IOutboxExecutionStore` | `IOutboxExecutionPersistence : IOutboxPersistence` |
+| `MongoOutboxStore` | `MongoOutboxPersistence` |
+| `EntityFrameworkOutboxStore<TContext>` | `EntityFrameworkOutboxPersistence<TContext>` |
+| `UseStore<T>()` / `HasStore` | `UsePersistence<T>()` / `HasPersistence` |
+| Construção direta do dispatcher com transporte | Resolver pela DI ou fornecer persistência de execução e `IServiceScopeFactory` ao novo construtor |
+
+As configurações integradas `UseMongoDB`, `UseMongoDBEntityFramework`, `UsePostgreSql` e `UseMySql` mantêm os nomes. Provedores personalizados usam `UsePersistence<MinhaPersistencia>()`. Implemente `IOutboxExecutionPersistence` para processamento automático ou manual, mesmo com a renovação desabilitada: a confirmação precisa ler o estado persistido. Apenas `ProducerOnly` pode usar um provedor que implemente somente `IOutboxPersistence`.
+
+Recompile aplicações e provedores personalizados; os novos nomes públicos e a substituição do construtor quebram a compatibilidade de código e binários. Não é necessária migração de schema, mensagens, TTL ou retenção. O nome da métrica `outbox.store.operation.duration` permanece; sua tag `provider` acompanha os novos nomes das implementações, portanto ajuste dashboards que filtrem esses valores. Veja os [exemplos do pacote](src/MVFC.Outbox/README.pt-BR.md#persistência-personalizada-e-processamento-manual) e o [guia de execução](EXECUTION.pt-BR.md#compatibilidade-e-validação).
+
+O processamento manual aplica `ConfirmationRetryAttempts` e retorna confirmações inconclusivas como `LostLeases`; não propaga mais a primeira exceção de confirmação do fluxo removido. O trabalho iniciado é drenado durante o cancelamento, e resultados definitivos podem ser confirmados antes do prazo de drenagem. A entrega continua at least once.
+
 ## Requisitos
 
 - Aplicação destinada ao .NET 10 ou .NET 11.
 
-- Um dos provedores de persistência: MongoDB Driver, MongoDB EF Core, PostgreSQL ou MySQL. Pub/Sub é necessário apenas para destinos de mensageria; handlers customizados são executados pela aplicação.
+- Um dos provedores de persistência: MongoDB Driver, MongoDB EF Core, PostgreSQL ou MySQL. Provedores personalizados precisam implementar `IOutboxExecutionPersistence` para processar; em `ProducerOnly`, basta `IOutboxPersistence`. Pub/Sub é necessário apenas para destinos de mensageria; handlers customizados são executados pela aplicação.
 
 - Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](global.json).
 
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](playground/README.pt-BR.md).
+  Para compilar os pacotes, também é necessário suporte ao target .NET 10. A CI instala apenas os SDKs 10 e 11; as ferramentas fixadas usam o roll-forward padrão de runtime. Mantenha o Docker em execução. Consulte o [guia do playground](playground/README.pt-BR.md) e a [configuração para contribuir](CONTRIBUTING.md).
 
 ## Contribuição
 

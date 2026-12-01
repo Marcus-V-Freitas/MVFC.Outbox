@@ -1,4 +1,4 @@
-namespace MVFC.Outbox.Playground.Subscriber.Extensions;
+﻿namespace MVFC.Outbox.Playground.Subscriber.Extensions;
 
 public static class PlaygroundInitializationExtensions
 {
@@ -6,6 +6,7 @@ public static class PlaygroundInitializationExtensions
     {
         builder.Services.AddHealthChecks();
         builder.Services.AddOpenApi();
+
         return builder;
     }
 }

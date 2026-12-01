@@ -1,11 +1,7 @@
 using FluentAssertions;
-using MVFC.Outbox.Extensions;
-using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
-using MVFC.Outbox.Processing;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
 
@@ -17,30 +13,58 @@ public sealed class ExecutionResultTests
     public async Task Should_preserve_a_success_returned_after_the_execution_token_was_signaled()
     {
         // Arrange
-        var store = Substitute.For<IOutboxStore>();
+        var persistence = Substitute.For<IOutboxExecutionPersistence>();
+
         var transport = Substitute.For<IOutboxTransport>();
-        ManualTimeProvider clock = new();
+
+        var clock = new ManualTimeProvider();
+
         var options = TestData.Options();
+
+        options.EnableLeaseRenewal = false;
+        options.ConfirmationRetryAttempts = 1;
+
         var message = TestData.Message();
+
         message.LeaseToken = Guid.NewGuid();
         message.LeaseUntilUtc = clock.Now.UtcDateTime + options.LeaseDuration;
-        store.ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>())
+        persistence.ReadExecutionAsync(message.Id, Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested)).Returns(message);
+        persistence.ClaimAsync(
+            Arg.Is<DateTime>(now => now == clock.Now.UtcDateTime),
+            Arg.Is<TimeSpan>(duration => duration == options.LeaseDuration),
+            Arg.Is<int>(count => count == options.BatchSize),
+            false,
+            Arg.Is<CancellationToken>(token => token == TestContext.Current.CancellationToken))
             .Returns(new[] { message });
-        store.CompleteAsync(message.Id, message.LeaseToken.Value, Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(true);
-        transport.PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ => new ValueTask(SucceedAsync()));
+        persistence.CompleteAsync(
+            message.Id,
+            message.LeaseToken.Value,
+            Arg.Is<DateTime>(now => now == clock.Now.UtcDateTime),
+            Arg.Is<DateTime>(expires => expires == clock.Now.UtcDateTime + options.ProcessedRetention),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
+            .Returns(true);
+        transport.PublishAsync(
+            message,
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
+            .Returns(_ => new ValueTask(SucceedAsync()));
         async Task SucceedAsync()
         {
             var timeout = await clock.NextTimerAsync(TestContext.Current.CancellationToken);
+
             timeout.Fire();
         }
-        OutboxDispatcher dispatcher = new(store, transport, options, clock, new(options, new Random(1)), NullLogger<OutboxDispatcher>.Instance);
+
+        using var factory = new DispatcherFactory();
+
+        var dispatcher = factory.Create(persistence, transport, options, clock);
 
         // Act
         var result = await dispatcher.DispatchAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         result.Processed.Should().Be(1);
-        await store.DidNotReceive().FailAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
+        await persistence.DidNotReceive().FailAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
             Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 }

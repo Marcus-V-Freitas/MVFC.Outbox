@@ -1,7 +1,10 @@
-using BenchmarkDotNet.Attributes;
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.Processing;
+﻿using BenchmarkDotNet.Attributes;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Persistence;
+using MVFC.Outbox.Processing;
+using MVFC.Outbox.Transport;
 
 namespace MVFC.Outbox.Benchmarks;
 
@@ -9,8 +12,11 @@ namespace MVFC.Outbox.Benchmarks;
 [MemoryDiagnoser]
 public class DispatchBenchmarks
 {
-    private BenchmarkStore store = null!;
+    private BenchmarkPersistence persistence = null!;
+
     private OutboxDispatcher dispatcher = null!;
+
+    private ServiceProvider _provider = null!;
 
     [Params(10, 100)]
     public int BatchSize { get; set; }
@@ -18,17 +24,29 @@ public class DispatchBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        OutboxOptions options = new() { BatchSize = BatchSize };
-        options.Topics[BenchmarkStore.TopicId] = "benchmark";
-        store = new();
-        dispatcher = new(store, new BenchmarkTransport(), options, TimeProvider.System,
-            new(options, Random.Shared), NullLogger<OutboxDispatcher>.Instance);
+        var options = new OutboxOptions() { BatchSize = BatchSize };
+
+        options.Topics[BenchmarkPersistence.TopicId] = "benchmark";
+        persistence = new BenchmarkPersistence();
+
+        var services = new ServiceCollection();
+
+        services.AddSingleton<IOutboxPersistence>(persistence);
+        services.AddSingleton<IOutboxTransport>(new BenchmarkTransport());
+        _provider = services.BuildServiceProvider();
+
+        dispatcher = new OutboxDispatcher(persistence, _provider.GetRequiredService<IServiceScopeFactory>(), options, TimeProvider.System,
+            new RetryDelay(options, Random.Shared), NullLogger<OutboxDispatcher>.Instance);
     }
+
+    [GlobalCleanup]
+    public void Cleanup() => _provider.Dispose();
 
     [Benchmark]
     public async Task<int> Dispatch()
     {
-        store.Reset(BatchSize);
+        persistence.Reset(BatchSize);
+
         return (await dispatcher.DispatchAsync().ConfigureAwait(false)).Processed;
     }
 }

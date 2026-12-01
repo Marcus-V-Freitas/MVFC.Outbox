@@ -1,12 +1,10 @@
+﻿using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Extensions;
-using MVFC.Outbox.GcpPubSub;
 using MVFC.Outbox.GcpPubSub.Extensions;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Playground.PostgreSql.Models;
-using MVFC.Outbox.PostgreSql;
 using MVFC.Outbox.PostgreSql.Extensions;
-using Microsoft.EntityFrameworkCore;
 using OpenTelemetry;
 using OpenTelemetry.Resources;
 
@@ -23,10 +21,12 @@ public static class PlaygroundInitializationExtensions
             .AddCommandLine(args);
 
         var connection = builder.Configuration.GetConnectionString("Application")!;
+
         builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connection));
 
         builder.Services.AddHealthChecks();
         builder.Services.AddOpenApi();
+
         var telemetry = builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
             .WithMetrics(metrics => metrics.AddMeter(OutboxTelemetry.SourceName))

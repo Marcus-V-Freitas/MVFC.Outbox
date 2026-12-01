@@ -2,7 +2,75 @@
 
 [English](EXECUTION.md) · [README principal](README.pt-BR.md)
 
-Os quatro provedores implementam o contrato opcional [IOutboxExecutionStore](src/MVFC.Outbox/Persistence/IOutboxExecutionStore.cs). Com `AddOutbox`, o dispatcher utiliza uma janela deslizante limitada: cada slot acompanha execução, renovação e confirmação. Uma mensagem concluída permite iniciar outra sem esperar a mais lenta do lote. `BatchSize` limita admissões por chamada e `MaxDegreeOfParallelism` limita slots por dispatcher, não entre réplicas. Não há transação de banco aberta durante chamadas externas.
+Os quatro provedores implementam o contrato de execução obrigatório [IOutboxExecutionPersistence](src/MVFC.Outbox/Persistence/IOutboxExecutionPersistence.cs). Todo dispatcher utiliza uma janela deslizante limitada: cada slot acompanha execução, renovação e confirmação. Uma mensagem concluída permite iniciar outra sem esperar a mais lenta do lote. `BatchSize` limita admissões por chamada e `MaxDegreeOfParallelism` limita slots por dispatcher, não entre réplicas. Não há transação de banco aberta durante chamadas externas.
+
+## Componentes internos
+
+`OutboxWorker` mantém um ciclo por slot de execução e outro ciclo para manutenção. Cada slot chama `OutboxDispatcher`, que reserva apenas o trabalho que consegue iniciar. Uma chamada manual entra diretamente no mesmo dispatcher.
+
+```mermaid
+flowchart TB
+    Worker[OutboxWorker] -->|Um ciclo por slot| Dispatcher[OutboxDispatcher]
+    Manual[DispatchAsync manual] --> Dispatcher
+    Worker -->|Manutenção independente| Cleanup[OutboxCleanup]
+    Dispatcher -->|ClaimAsync em escopo novo| Persistence[IOutboxExecutionPersistence]
+    Dispatcher --> Execution[OutboxExecution]
+    Execution --> Processor[OutboxMessageProcessor]
+    Processor --> Delivery[OutboxDelivery]
+    Delivery -->|Destino de transporte| Transport[IOutboxTransport]
+    Delivery -->|Destino de handler| Handlers[OutboxHandlerRegistry]
+    Execution -. Enquanto a entrega está ativa .-> Renewal[OutboxLeaseRenewal]
+    Renewal -->|Renovar ou reconciliar em novos escopos| Persistence
+    Execution -->|Resultado da execução| Confirmation[OutboxConfirmation]
+    Confirmation -->|Um escopo por tentativa de persistência| Persistence
+    Cleanup -->|Apenas processadas com retenção vencida| Persistence
+    Persistence --> Database[(Banco da Outbox)]
+```
+
+- `OutboxExecution` mantém o slot durante entrega, renovação e confirmação. Separa o token de execução do token de drenagem no encerramento.
+- `OutboxMessageProcessor` aplica o timeout cooperativo e classifica falhas de execução. `OutboxDelivery` escolhe o transporte ou handler tipado e controla o escopo da entrega.
+- `OutboxLeaseRenewal` mantém a aquisição vigente enquanto a entrega ocorre. A renovação termina antes de começar a confirmação; elas não gravam ao mesmo tempo na mesma aquisição.
+- `OutboxConfirmation` grava o resultado e reconcilia respostas incertas da persistência. Cada tentativa usa um novo escopo e contexto.
+- `ProcessingContext` reúne opções, relógio, política de retry, logger e fábrica de escopos. O estado mutável de cada mensagem fica nos objetos de execução e confirmação.
+
+## Confirmação sem reexecutar a mensagem
+
+O resultado da execução é produzido uma vez na aquisição atual. As tentativas de confirmação não chamam novamente o transporte ou o handler.
+
+```mermaid
+sequenceDiagram
+    participant E as OutboxExecution
+    participant C as OutboxConfirmation
+    participant P as IOutboxExecutionPersistence
+    E->>C: ConfirmAsync(resultado, tokenDeDrenagem)
+    loop Até ConfirmationRetryAttempts enquanto inconclusivo
+        Note over C,P: Novo escopo e ConfirmationTimeout para esta tentativa
+        C->>P: ReadExecutionAsync(messageId)
+        P-->>C: Estado persistido
+        alt Resultado já gravado ou aquisição ausente/trocada/vencida
+            C-->>E: Resultado confirmado ou LostLeases
+        else Token atual e lease vigente
+            opt EnableLeaseRenewal
+                C->>P: RenewAsync(id, leaseToken)
+                P-->>C: Resultado da renovação
+            end
+            opt Propriedade válida, incluindo renovação bem-sucedida quando habilitada
+                C->>P: CompleteAsync ou FailAsync
+                alt Escrita confirmada
+                    P-->>C: Aplicada
+                    C-->>E: Published ou Failed
+                else Resposta false, exceção ou resposta perdida
+                    C->>C: Esperar antes da próxima tentativa, se houver
+                end
+            end
+        end
+    end
+    Note over E,C: Parar no resultado definitivo; tentativas esgotadas sem conclusão retornam LostLeases
+```
+
+Uma exceção na leitura, renovação ou gravação pode gerar outra tentativa de persistência. A próxima leitura pode identificar uma escrita cuja resposta se perdeu. Se a renovação retornar `false`, aquela tentativa não grava o resultado. Nenhum desses caminhos readquire ou executa a mensagem. A confirmação termina ao obter um resultado definitivo; se o limite terminar sem conclusão, retorna `LostLeases`.
+
+O slot só é liberado depois que a execução iniciada e seus recursos terminam. No encerramento, um resultado definitivo ainda pode ser confirmado dentro de `ShutdownDrainTimeout`; uma execução cancelada e incerta fica para a recuperação normal do lease. Essas regras também valem com renovação desabilitada.
 
 ## Propriedade e relógios
 
@@ -10,7 +78,7 @@ Cada aquisição gera um GUID novo, inclusive quando o mesmo processo readquire 
 
 Todos os provedores mantêm o contrato existente de UTC fornecido pelo chamador, sem SQL de horário do servidor ou migração de schema. Sincronize os hosts via NTP. `ClockSkewTolerance` aplica margem conservadora: reservar em `UTC agora - tolerância`; renovar e confirmar em `UTC agora + tolerância`. O padrão zero preserva timestamps anteriores e exige relógios sincronizados. Os testes exercitam deslocamentos de ±2 segundos com margem de 2 segundos. Não há proteção absoluta contra diferenças arbitrárias, saltos do relógio, suspensão prolongada do processo ou latência ilimitada de persistência. Os temporizadores usam `TimeProvider` injetado.
 
-O intervalo de heartbeat padrão é um terço do lease. Com renovação habilitada, o intervalo deve ser positivo e a validação exige `intervalo + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`. Com renovação desabilitada, o intervalo de heartbeat é ignorado. O timeout de execução e a margem de confirmação ainda precisam caber no lease, e a regra `ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration` continua valendo. A tolerância de relógio não pode ser negativa. Stores customizados sem a interface opcional, e dispatchers construídos diretamente sem factory de escopos, mantêm o fluxo anterior com execução limitada ao lease. Use DI e implemente renovação atômica/leitura sem rastreamento para habilitar o fluxo completo.
+O intervalo de heartbeat padrão é um terço do lease. Com renovação habilitada, o intervalo deve ser positivo e a validação exige `intervalo + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`. Com renovação desabilitada, o intervalo de heartbeat é ignorado. O timeout de execução e a margem de confirmação ainda precisam caber no lease, e a regra `ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration` continua valendo. A tolerância de relógio não pode ser negativa. Provedores personalizados que processam mensagens precisam implementar `IOutboxExecutionPersistence`, com renovação atômica e leitura sem rastreamento em escopos independentes. Em `ProducerOnly`, apenas `IOutboxPersistence` é necessário. Desabilitar a renovação mantém a mesma pipeline, a recuperação da confirmação e a drenagem; a execução precisa caber no lease existente. Resolva o dispatcher pela DI com `AddOutbox`; a construção direta agora também exige `IServiceScopeFactory`.
 
 ## Resultado, confirmação e incerteza
 
@@ -45,19 +113,23 @@ O worker mantém ciclos independentes por slot: um handler que ultrapasse vário
 ## Polling, retenção e decisões condicionais
 
 - Ciclos saudáveis com progresso podem continuar imediatamente; sem progresso há atraso mínimo. `IdlePollMax = null` conserva polling fixo em ociosidade; um teto habilita espera exponencial limitada com jitter.
-- Cada slot do worker consulta a fila de forma independente. Nos padrões atuais, `MaxDegreeOfParallelism = null` usa `BatchSize = 100`, e `PollInterval` é de um segundo. Como ponto de partida em produção, considere definir explicitamente `MaxDegreeOfParallelism = 5` e `IdlePollMax = "00:00:05"`. Ajuste esses valores conforme a latência observada na fila, a capacidade do banco e a quantidade de réplicas. Um intervalo ocioso maior pode atrasar a descoberta de mensagens novas; após processar trabalho, o backoff ocioso é reiniciado. São sugestões de configuração, não valores ótimos medidos. Os defaults foram mantidos porque não há medição de carga que sustente uma mudança. `BatchSize` limita admissões por chamada manual de dispatch; no worker compatível, também define a quantidade de slots quando o paralelismo não é informado. Ele não é um limite global de concorrência.
+- Cada slot do worker consulta a fila de forma independente. Nos padrões atuais, `MaxDegreeOfParallelism = null` usa `BatchSize = 100`, e `PollInterval` é de um segundo. Como ponto de partida em produção, considere definir explicitamente `MaxDegreeOfParallelism = 5` e `IdlePollMax = "00:00:05"`. Ajuste esses valores conforme a latência observada na fila, a capacidade do banco e a quantidade de réplicas. Um intervalo ocioso maior pode atrasar a descoberta de mensagens novas; após processar trabalho, o backoff ocioso é reiniciado. São sugestões de configuração, não valores ótimos medidos. Os defaults foram mantidos porque não há medição de carga que sustente uma mudança. `BatchSize` limita admissões por chamada manual de dispatch; no worker, também define a quantidade de slots quando o paralelismo não é informado. Ele não é um limite global de concorrência.
 - A limpeza SQL pode executar até `CleanupBatchesPerCycle`, interrompendo em lote parcial/vazio ou cancelamento. O padrão continua um lote. A limpeza periódica MongoDB permanece: não foi comprovada redundância para todos os usos existentes, inclusive cenários de relógio controlado. TTL, inicializador, índice e limpeza administrativa não foram alterados.
 - **Somente `Processed` com sucesso confirmado e retenção vencida pode ser removido automaticamente.** Idade, lease vencido, tentativas esgotadas e falha terminal não autorizam exclusão. `ProcessedRetention` continua contado da confirmação persistida. O TTL MongoDB é assíncrono; não dependa de remoção física imediata. Não há transição suportada saindo de `Processed`.
 - A otimização E12 não foi adotada: não se estabeleceu uma estratégia validada de lote com menos round-trips e garantias individuais equivalentes nos provedores. Permanecem escritas condicionais individuais e concorrência limitada.
 
 ## Compatibilidade e validação
 
-A versão 2.0.0 adiciona contrato e configurações opcionais, preservando assinaturas de `IOutboxStore`, campos e índices. Stores externos continuam funcionando; o fluxo completo exige `IOutboxExecutionStore`. Workers novos e antigos podem coexistir com o schema atual de token/versão e a mesma retenção. Sincronize relógios e padronize margens antes de depender de tolerância diferente de zero. Rollback para 1.1.1 não exige migração; nos pods revertidos, voltam a valer o fluxo anterior e os timeouts menores que o lease.
+A versão 4.0.0 remove o fluxo anterior de execução. Troque `IOutboxStore` por `IOutboxPersistence`, `IOutboxExecutionStore` por `IOutboxExecutionPersistence` e `UseStore<T>()` por `UsePersistence<T>()`. A interface de execução herda a de persistência e é obrigatória para processamento automático ou manual. `ConsumerProducer` rejeita provedores sem ela no registro; resolver um dispatcher em `ProducerOnly` também rejeita provedores que apenas persistem. Produtores personalizados podem continuar gravando sem implementar execução. Resolva `OutboxDispatcher` pela DI; seu construtor direto agora recebe a persistência de execução e uma fábrica de escopos no lugar do transporte. Recompile as aplicações: essas mudanças públicas quebram intencionalmente a compatibilidade de código e binários.
+
+Campos, índices, valores serializados, TTL e retenção permanecem iguais. Workers integrados novos e antigos podem compartilhar o schema de token/versão, mas cada versão mantém seu comportamento de execução. Sincronize relógios e padronize as margens. O rollback exige os binários anteriores da aplicação, sem migração dos dados. Para rollback histórico até 1.1.1, restaure timeouts menores que o lease: essa versão não oferece heartbeat nem recuperação isolada da confirmação.
 
 As regressões estão nos [testes de execução](tests/MVFC.Outbox.Tests/Unit/ExecutionHardeningTests.cs), [worker](tests/MVFC.Outbox.Tests/Unit/ExecutionWorkerTests.cs), [configuração](tests/MVFC.Outbox.Tests/Unit/ExecutionConfigurationTests.cs) e [contratos dos quatro provedores](tests/MVFC.Outbox.Tests/Integration/ExecutionLeaseContractTests.cs). Os testes existentes de armazenamento, isolamento EF, transações, schema/TTL e playground permanecem no `dotnet cake`. O resultado efetivo depende da execução e do relatório por arquivo; ter o teste escrito não comprova sua aprovação.
 
-Validação em 30/11/2026: o comando dotnet cake aprovou 409 testes em .NET 11, incluindo integrações reais e playground Aspire. As oito bibliotecas atingiram 100% de cobertura de linhas e branches. Não houve mudança nos filtros, thresholds, tarefas Cake, inicializadores TTL ou artefatos de benchmark.
+Validação da versão 4.0.0 em 01/12/2026: `dotnet cake` aprovou 413 testes em .NET 11, incluindo integrações reais e playground Aspire. As oito bibliotecas atingiram 100% de cobertura de linhas e branches; a solução compilou para .NET 10 e .NET 11. O projeto de benchmark também compilou. Cake, filtros de cobertura, versões dos pacotes, comportamento do TTL e resultados históricos de benchmark permanecem iguais.
 
-A versão major considera mudanças observáveis: validação temporal mais restrita no startup, novo modelo de execução do worker e códigos de cancelamento. Revise os orçamentos de lease/confirmação antes do upgrade; configurações antigas com margem muito pequena podem ser rejeitadas. Se a automação de backoffice filtra `TaskCanceledException`, aceite tanto os valores históricos quanto `ExecutionTimeout`/`ExecutionStopped`. Os códigos já persistidos não são reescritos. Não é necessária migração de dados/schema.
+Validação anterior em 30/11/2026: o comando dotnet cake aprovou 409 testes em .NET 11, incluindo integrações reais e playground Aspire. As oito bibliotecas atingiram 100% de cobertura de linhas e branches. Não houve mudança nos filtros, thresholds, tarefas Cake, inicializadores TTL ou artefatos de benchmark.
+
+As versões major anteriores introduziram validação temporal mais restrita no startup, o modelo de execução do worker e os códigos de cancelamento; esses requisitos continuam em 4.0.0. Revise os orçamentos de lease/confirmação antes do upgrade; configurações antigas com margem muito pequena podem ser rejeitadas. Se a automação de backoffice filtra `TaskCanceledException`, aceite tanto os valores históricos quanto `ExecutionTimeout`/`ExecutionStopped`. Os códigos já persistidos não são reescritos. Não é necessária migração de dados/schema.
 
 Ao reverter a correção da validação condicional, restaure um `LeaseRenewalInterval` válido ou use `null`, mesmo com a renovação desabilitada: a versão anterior ainda valida esse intervalo não utilizado e sua margem no lease.

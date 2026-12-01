@@ -1,32 +1,32 @@
 using System.Diagnostics;
-using MVFC.Outbox.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Processing.Execution;
 
 /// <summary>Persists a definitive execution result without running the message again.</summary>
-internal sealed class OutboxConfirmation(
-    IServiceScopeFactory scopes, OutboxOptions options, TimeProvider clock, RetryDelay retryDelay, ILogger logger)
+internal sealed class OutboxConfirmation(ProcessingContext context)
 {
-    private DateTime OwnerNow => clock.GetUtcNow().UtcDateTime + options.ClockSkewTolerance;
+    private DateTime LeaseNow => context.Clock.GetUtcNow().UtcDateTime + context.Options.ClockSkewTolerance;
 
     internal async ValueTask<OutboxDispatchResult> ConfirmAsync(OutboxProcessingResult result, CancellationToken token)
     {
         using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.confirm");
+
         var confirmation = CreateConfirmation(result);
 
-        for (var attempt = 1; attempt <= options.ConfirmationRetryAttempts; attempt++)
+        for (var attempt = 1; attempt <= context.Options.ConfirmationRetryAttempts; attempt++)
         {
             token.ThrowIfCancellationRequested();
 
             try
             {
-                using CancellationTokenSource timeout = new(options.ConfirmationTimeout, clock);
+                using var timeout = new CancellationTokenSource(context.Options.ConfirmationTimeout, context.Clock);
+
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
+
                 var outcome = await ConfirmOnceAsync(confirmation, linked.Token).ConfigureAwait(false);
 
                 if (outcome is not null)
@@ -34,78 +34,97 @@ internal sealed class OutboxConfirmation(
             }
             catch (Exception exception) when (!token.IsCancellationRequested)
             {
-                OutboxLog.ConfirmationFailed(logger, result.Message.Id, exception);
+                OutboxLog.ConfirmationFailed(context.Logger, result.Message.Id, exception);
             }
 
-            if (attempt < options.ConfirmationRetryAttempts)
-                await Task.Delay(retryDelay.ForAttempt(attempt), clock, token).ConfigureAwait(false);
+            if (attempt < context.Options.ConfirmationRetryAttempts)
+                await Task.Delay(context.RetryDelay.ForAttempt(attempt), context.Clock, token).ConfigureAwait(false);
         }
 
-        return new(1, 0, 0, 1);
+        return new OutboxDispatchResult(1, 0, 0, 1);
     }
 
     private ConfirmationContext CreateConfirmation(OutboxProcessingResult result)
     {
         var message = result.Message;
+
         var attempts = message.Attempts + 1;
-        var terminal = result.Terminal || attempts >= options.MaximumAttempts;
-        var completedAt = clock.GetUtcNow().UtcDateTime;
-        var retryAt = completedAt + retryDelay.ForAttempt(attempts);
+
+        var terminal = result.Terminal || attempts >= context.Options.MaximumAttempts;
+
+        var completedAt = context.Clock.GetUtcNow().UtcDateTime;
+
+        var retryAt = completedAt + context.RetryDelay.ForAttempt(attempts);
+
         var nextAttempt = DateTimeOffset.FromUnixTimeMilliseconds(new DateTimeOffset(retryAt).ToUnixTimeMilliseconds()).UtcDateTime;
 
-        return new(result, nextAttempt, terminal);
+        return new ConfirmationContext(result, nextAttempt, terminal);
     }
 
     private async ValueTask<OutboxDispatchResult?> ConfirmOnceAsync(ConfirmationContext confirmation, CancellationToken token)
     {
         var message = confirmation.Result.Message;
-        var scope = scopes.CreateAsyncScope();
+
+        var scope = context.Scopes.CreateAsyncScope();
+
         await using var disposal = scope.ConfigureAwait(false);
-        var store = scope.ServiceProvider.GetRequiredService<IOutboxStore>();
-        var executionStore = (IOutboxExecutionStore)store;
-        var state = await executionStore.ReadExecutionAsync(message.Id, token).ConfigureAwait(false);
+
+        var persistence = (IOutboxExecutionPersistence)scope.ServiceProvider.GetRequiredService<IOutboxPersistence>();
+
+        var state = await persistence.ReadExecutionAsync(message.Id, token).ConfigureAwait(false);
 
         if (state is null || state.LeaseToken != message.LeaseToken!.Value)
         {
             // A terminal observation stops recovery; it never authorizes a write for an old acquisition.
-            var applied = WasApplied(state, confirmation);
+            var applied = IsAlreadySaved(state, confirmation);
 
-            return Outcome(applied, confirmation, store.GetType().Name);
+            return RecordOutcome(applied, confirmation, persistence.GetType().Name);
         }
 
-        if (state.LeaseUntilUtc.GetValueOrDefault() <= OwnerNow)
-            return Outcome(false, confirmation, store.GetType().Name);
+        if (state.LeaseUntilUtc.GetValueOrDefault() <= LeaseNow)
+            return RecordOutcome(false, confirmation, persistence.GetType().Name);
 
-        if (options.EnableLeaseRenewal && !await executionStore.RenewAsync(message.Id, message.LeaseToken.Value,
-            OwnerNow, options.LeaseDuration, token).ConfigureAwait(false))
+        if (!await RenewBeforeSaveAsync(persistence, message, token).ConfigureAwait(false))
             return null;
 
-        return await PersistResultAsync(confirmation, store, token).ConfigureAwait(false);
+        return await SaveResultAsync(confirmation, persistence, token).ConfigureAwait(false);
     }
 
-    private async ValueTask<OutboxDispatchResult?> PersistResultAsync(ConfirmationContext confirmation, IOutboxStore store, CancellationToken token)
+    private async ValueTask<bool> RenewBeforeSaveAsync(IOutboxExecutionPersistence persistence, OutboxMessage message, CancellationToken token)
+    {
+        if (!context.Options.EnableLeaseRenewal)
+            return true;
+
+        return await persistence.RenewAsync(message.Id, message.LeaseToken!.Value,
+            LeaseNow, context.Options.LeaseDuration, token).ConfigureAwait(false);
+    }
+
+    private async ValueTask<OutboxDispatchResult?> SaveResultAsync(ConfirmationContext confirmation, IOutboxPersistence persistence, CancellationToken token)
     {
         var result = confirmation.Result;
+
         var message = result.Message;
-        var now = OwnerNow;
+
+        var now = LeaseNow;
+
         var started = Stopwatch.GetTimestamp();
 
         try
         {
             var saved = result.ErrorCode is null
-                ? await store.CompleteAsync(message.Id, message.LeaseToken!.Value, now, now + options.ProcessedRetention, token).ConfigureAwait(false)
-                : await store.FailAsync(message.Id, message.LeaseToken!.Value, now, confirmation.NextAttemptAtUtc, result.ErrorCode, confirmation.Terminal, token).ConfigureAwait(false);
+                ? await persistence.CompleteAsync(message.Id, message.LeaseToken!.Value, now, now + context.Options.ProcessedRetention, token).ConfigureAwait(false)
+                : await persistence.FailAsync(message.Id, message.LeaseToken!.Value, now, confirmation.NextAttemptAtUtc, result.ErrorCode, confirmation.Terminal, token).ConfigureAwait(false);
 
-            return saved ? Outcome(true, confirmation, store.GetType().Name) : null;
+            return saved ? RecordOutcome(true, confirmation, persistence.GetType().Name) : null;
         }
         finally
         {
-            OutboxTelemetry.StoreDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
-                new KeyValuePair<string, object?>("provider", store.GetType().Name), new("operation", result.ErrorCode is null ? "complete" : "fail"));
+            OutboxTelemetry.PersistenceDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
+                new KeyValuePair<string, object?>("provider", persistence.GetType().Name), new KeyValuePair<string, object?>("operation", result.ErrorCode is null ? "complete" : "fail"));
         }
     }
 
-    private static bool WasApplied(OutboxMessage? state, ConfirmationContext confirmation)
+    private static bool IsAlreadySaved(OutboxMessage? state, ConfirmationContext confirmation)
     {
         if (state is null)
             return false;
@@ -119,12 +138,12 @@ internal sealed class OutboxConfirmation(
             state.LastErrorCode == result.ErrorCode && state.NextAttemptAtUtc == confirmation.NextAttemptAtUtc;
     }
 
-    private static OutboxDispatchResult Outcome(bool saved, ConfirmationContext confirmation, string provider)
+    private static OutboxDispatchResult RecordOutcome(bool saved, ConfirmationContext confirmation, string provider)
     {
         var result = confirmation.Result;
 
         OutboxTelemetry.RecordConfirmation(saved, result.ErrorCode is null, confirmation.Terminal, provider, result.Message.DestinationKind.ToString());
 
-        return new(1, saved && result.ErrorCode is null ? 1 : 0, saved && result.ErrorCode is not null ? 1 : 0, saved ? 0 : 1);
+        return new OutboxDispatchResult(1, saved && result.ErrorCode is null ? 1 : 0, saved && result.ErrorCode is not null ? 1 : 0, saved ? 0 : 1);
     }
 }

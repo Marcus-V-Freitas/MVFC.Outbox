@@ -22,6 +22,8 @@ Abra o dashboard exibido pelo Aspire. Nos recursos **mongo-api**, **mongoef-api*
 
 São **três exemplos de aplicação**, cada um com um Program para seu provedor. O Aspire inicia duas instâncias de cada aplicação: uma API com Outbox__Mode=ProducerOnly e um worker com Outbox__Mode=ConsumerProducer. O worker também expõe rotas HTTP porque executa a mesma aplicação.
 
+Cada worker usa a mesma pipeline para renovação do lease, recuperação da confirmação e drenagem no encerramento. As APIs apenas gravam mensagens na transação de negócio. Veja o [guia de execução](../EXECUTION.pt-BR.md) e a [migração para 4.0.0](../README.pt-BR.md#atualização-para-400).
+
 Envie requisições aos recursos **-api**. Os exemplos são escolhidos pela API; não há seletor de cenário por argumentos de console.
 
 ```mermaid

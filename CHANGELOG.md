@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-01
+
+### Compatibility
+
+- Replace `IOutboxStore`, `IOutboxExecutionStore`, `MongoOutboxStore` and `EntityFrameworkOutboxStore<TContext>` with `IOutboxPersistence`, `IOutboxExecutionPersistence`, `MongoOutboxPersistence` and `EntityFrameworkOutboxPersistence<TContext>`. Rename custom registrations from `UseStore<T>()` / `HasStore` to `UsePersistence<T>()` / `HasPersistence`. Recompile consuming applications and custom providers; these public renames break source and binary compatibility.
+- Remove the alternate execution path. `IOutboxExecutionPersistence` now extends `IOutboxPersistence` and is required for automatic or manual dispatch. `ConsumerProducer` rejects persistence-only providers during registration; `ProducerOnly` still supports them for publication. Resolving a dispatcher requires execution persistence even when renewal is disabled.
+- Replace the public dispatcher constructor's transport parameter with `IServiceScopeFactory` and require execution persistence. Direct construction now uses the same execution scopes, lease handling, confirmation retries and shutdown draining as DI. Prefer resolving `OutboxDispatcher` from an application scope.
+- Manual dispatch retries confirmation without rerunning the external operation. Exhausted or inconclusive confirmation returns `LostLeases` instead of propagating the first persistence exception from the removed path. Definitive results can be confirmed during shutdown within the drain budget.
+- Built-in provider configuration methods, persisted messages, numeric statuses, schema, indexes, TTL, retention and option defaults remain unchanged. Keep the metric name `outbox.store.operation.duration`; update dashboards that filter its `provider` tag by renamed implementation classes.
+
+### Changed
+
+- Remove the worker's capability switch, batch fallback, inline cleanup and unused dispatch-total accounting. Use independent processing slots and a separate maintenance loop for every execution provider.
+- Further separate publication preparation, message processing, renewal recovery and confirmation into focused internal components with shared dependency context and smaller methods. Keep the existing ownership, retry and resource-disposal rules.
+- Replace vague persistence names across library code, benchmark infrastructure and tests. Keep historical benchmark result files unchanged and identify them as measurements predating this execution pipeline.
+- Organize test indentation and use meaningful `Arg.Is` predicates; retain `Arg.Any` only in `DidNotReceive` assertions. Adapt four-provider reliability tests to real DI scopes and independent database contexts.
+- Review bilingual main, package, execution, playground and benchmark documentation. Explain custom persistence, producer-only support, manual dispatch, cancellation and the 4.0.0 migration without removing existing sections, diagrams, badges or license details.
+- Restrict CI setup, issue-template examples and documented requirements to .NET 10 and .NET 11. Enable standard runtime roll-forward for the pinned local tools, preserving their versions and the Cake build script.
+
+### Added
+
+- Add regressions for custom persistence-only publication, rejection of unsupported automatic/manual execution, and confirmation-only retries with direct dispatcher construction and renewal disabled.
+
+### Validation
+
+- `dotnet cake`: 413 tests passed on .NET 11, with no failures or skipped tests and 100% line and branch coverage in all eight library packages. The solution build passed for .NET 10 and .NET 11 without changing Cake, coverage filters or package versions.
+- The updated benchmark project also builds successfully. Historical .NET 10 and .NET 11 measurements remain unchanged; no new benchmark results are claimed.
+- Repeat the complete Cake workflow in an isolated installation containing only .NET 10 and .NET 11 SDKs/runtimes: all 413 tests pass and all eight packages retain 100% line and branch coverage. The pinned coverage tool runs on .NET 10.
+
 ## [3.0.0] - 2026-11-30
 
 ### Compatibility
@@ -123,6 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[4.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.0.0
 [3.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v3.0.0
 [2.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.1
 [2.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.0

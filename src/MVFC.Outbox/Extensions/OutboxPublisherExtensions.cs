@@ -9,7 +9,7 @@ public static class OutboxPublisherExtensions
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(entity);
 
-        return new(publisher, new([entity], []));
+        return new OutboxMessageBuilder(publisher, new OutboxEnqueueRequest([entity], []));
     }
 
     public static OutboxMessageBuilder ForEach<T>(this IOutboxPublisher publisher, IEnumerable<T> entities) where T : notnull
@@ -17,6 +17,6 @@ public static class OutboxPublisherExtensions
         ArgumentNullException.ThrowIfNull(publisher);
         ArgumentNullException.ThrowIfNull(entities);
 
-        return new(publisher, new([.. entities.Cast<object>()], []));
+        return new OutboxMessageBuilder(publisher, new OutboxEnqueueRequest([.. entities.Cast<object>()], []));
     }
 }

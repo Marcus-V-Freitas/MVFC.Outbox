@@ -18,7 +18,7 @@ public sealed class OutboxOptions
     /// <summary>Maximum concurrent message operations per dispatcher, without ordering guarantees. Defaults to null, using BatchSize; must be positive when set.</summary>
     public int? MaxDegreeOfParallelism { get; set; }
 
-    /// <summary>Automatic lease renewal on capable stores. Defaults to true; custom legacy stores retain lease-bounded execution.</summary>
+    /// <summary>Automatic lease renewal during execution and confirmation. Defaults to true; disabling it bounds execution to the existing lease.</summary>
     public bool EnableLeaseRenewal { get; set; } = true;
 
     /// <summary>Heartbeat interval, ignored when renewal is disabled. Null uses one third of LeaseDuration; when enabled, must be positive and leave room for confirmation and clock skew.</summary>
@@ -48,7 +48,7 @@ public sealed class OutboxOptions
     /// <summary>Cooperative timeout for persisting a result and minimum lease margin reserved for that confirmation. Defaults to 10 seconds; must be positive.</summary>
     public TimeSpan ConfirmationTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>Interval for collecting backlog snapshots. Defaults to null (disabled); must be positive when set. Enable only one collector per shared store.</summary>
+    /// <summary>Interval for collecting backlog snapshots. Defaults to null (disabled); must be positive when set. Enable only one collector per shared database.</summary>
     public TimeSpan? BacklogSamplingInterval { get; set; }
 
     /// <summary>Maximum messages (entities multiplied by destinations) accepted in one enqueue request. Defaults to 1000; must be positive.</summary>

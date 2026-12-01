@@ -19,6 +19,8 @@ Supports .NET 10 and .NET 11.
 dotnet add package MVFC.Outbox.Wolverine
 ```
 
+Transport configuration is unchanged in 4.0.0. The Outbox uses one execution pipeline for every persistence provider and retries confirmation without resending the message in the same acquisition. A process crash can still cause redelivery: keep destination effects idempotent. See the [migration guide](../../README.md#upgrading-to-400).
+
 ## Configuration and usage
 
 The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve the publisher and database services in the same DI scope.

@@ -8,6 +8,7 @@ public sealed class BusinessRecordHandler(BusinessHandlerProbe probe) : IOutboxH
     {
         cancellationToken.ThrowIfCancellationRequested();
         probe.Calls.Add(context);
+
         return ValueTask.CompletedTask;
     }
 }

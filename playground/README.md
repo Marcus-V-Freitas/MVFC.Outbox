@@ -22,6 +22,8 @@ Open the dashboard URL printed by Aspire. Open **/scalar/v1** on **mongo-api**, 
 
 There are **three application examples**, each with one Program for its provider. Aspire starts two instances of each application: an API with Outbox__Mode=ProducerOnly and a worker with Outbox__Mode=ConsumerProducer. Workers also expose HTTP routes because they run the same application.
 
+Each worker uses the same execution pipeline for lease renewal, confirmation recovery and shutdown draining. The APIs only save messages in the business transaction. See the [execution guide](../EXECUTION.md) and [4.0.0 migration](../README.md#upgrading-to-400).
+
 Send requests to the **-api** resources. Choose examples through the API; there is no command-line scenario selector.
 
 ```mermaid

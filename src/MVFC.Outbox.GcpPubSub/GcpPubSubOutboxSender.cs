@@ -12,7 +12,8 @@ namespace MVFC.Outbox.GcpPubSub;
 public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOutboxOptions options)
     : IWolverineOutboxSender
 {
-    private readonly Lock _clientLock = new();
+    private readonly Lock _clientLock = new Lock();
+
     private Task<PublisherServiceApiClient>? clientTask;
 
     public async ValueTask SendAsync(Envelope envelope, ISender defaultSender, string? projectId, CancellationToken cancellationToken)
@@ -33,14 +34,14 @@ public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOu
         if (runtime.Endpoints.EndpointFor(destination) is not PubsubEndpoint endpoint)
             throw new InvalidOperationException("The destination must be a configured Pub/Sub endpoint.");
 
-        PubsubClientSet clients = new()
+        var clients = new PubsubClientSet()
         {
             ProjectId = projectId,
             EmulatorDetection = options.EmulatorDetection,
             PublisherApiClient = await GetClientAsync(cancellationToken).ConfigureAwait(false),
         };
 
-        InlinePubsubSender sender = new(endpoint, runtime, clients);
+        var sender = new InlinePubsubSender(endpoint, runtime, clients);
 
         cancellationToken.ThrowIfCancellationRequested();
         await sender.SendAsync(envelope).ConfigureAwait(false);

@@ -1,5 +1,5 @@
+﻿using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Messages;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.PostgreSql.Endpoints;
 

@@ -1,7 +1,7 @@
-using System.Data;
+﻿using System.Data;
+using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Playground.PostgreSql.Models;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.PostgreSql;
 
@@ -21,6 +21,7 @@ public sealed class ProcessOrderHandler(ApplicationDbContext database) : IOutbox
 
         var order = await database.Orders.SingleAsync(
             order => order.Id == context.Message.Id, cancellationToken);
+
         order.Processed = true;
         order.ProcessingCount++;
 

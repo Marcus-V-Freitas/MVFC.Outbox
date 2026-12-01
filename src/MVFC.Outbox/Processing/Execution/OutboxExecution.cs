@@ -1,44 +1,44 @@
-using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Messages;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Processing.Execution;
 
 /// <summary>Owns one bounded pipeline slot until execution and persistence finish. Renewal and confirmation are serialized per acquisition, never across messages.</summary>
-internal sealed class OutboxExecution(
-    IServiceScopeFactory scopes, OutboxOptions options, TimeProvider clock, RetryDelay retryDelay,
-    ILogger logger, OutboxMessageProcessor processor)
+internal sealed class OutboxExecution(ProcessingContext context, OutboxMessageProcessor processor)
 {
-    private readonly OutboxLeaseRenewal _leases = new(scopes, options, clock, retryDelay, logger);
-    private readonly OutboxConfirmation _confirmation = new(scopes, options, clock, retryDelay, logger);
+    private readonly OutboxLeaseRenewal _leases = new OutboxLeaseRenewal(context);
+
+    private readonly OutboxConfirmation _confirmation = new OutboxConfirmation(context);
 
     internal async Task<OutboxDispatchResult> RunAsync(OutboxMessage message, CancellationToken stopping)
     {
-        using CancellationTokenSource drain = new();
+        using var drain = new CancellationTokenSource();
+
         ITimer? deadline = null;
 
-        using var registration = stopping.Register(() => deadline = clock.CreateTimer(_ => drain.Cancel(), null, options.ShutdownDrainTimeout, Timeout.InfiniteTimeSpan));
+        using var registration = stopping.Register(() => deadline = context.Clock.CreateTimer(
+            _ => drain.Cancel(), null, context.Options.ShutdownDrainTimeout, Timeout.InfiniteTimeSpan));
+
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(stopping);
 
-        var processing = processor.ProcessAsync(message, execution.Token, options.EnableLeaseRenewal);
+        var processing = processor.ProcessAsync(message, execution.Token, context.Options.EnableLeaseRenewal);
 
         try
         {
-            var owned = await RenewLeaseWhileProcessingAsync(processing, message, drain, execution).ConfigureAwait(false);
+            var owned = await MaintainLeaseAsync(processing, message, drain, execution).ConfigureAwait(false);
+
             var result = await processing.ConfigureAwait(false);
 
             if (!owned || drain.IsCancellationRequested || (stopping.IsCancellationRequested && result.Uncertain))
-                return new(1, 0, 0, 1);
+                return new OutboxDispatchResult(1, 0, 0, 1);
 
             return await _confirmation.ConfirmAsync(result, drain.Token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
-            OutboxLog.ConfirmationFailed(logger, message.Id, exception);
+            OutboxLog.ConfirmationFailed(context.Logger, message.Id, exception);
 
-            return new(1, 0, 0, 1);
+            return new OutboxDispatchResult(1, 0, 0, 1);
         }
         finally
         {
@@ -49,27 +49,33 @@ internal sealed class OutboxExecution(
 
             await execution.CancelAsync().ConfigureAwait(false);
 
-            try
-            {
-                await processing.ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                OutboxLog.PublicationFailed(logger, message.Id, message.TopicId, exception);
-            }
+            await ObserveProcessingAsync(processing, message).ConfigureAwait(false);
         }
     }
 
-    private async Task<bool> RenewLeaseWhileProcessingAsync(
+    private async Task ObserveProcessingAsync(Task<OutboxProcessingResult> processing, OutboxMessage message)
+    {
+        try
+        {
+            await processing.ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            OutboxLog.PublicationFailed(context.Logger, message.Id, message.TopicId, exception);
+        }
+    }
+
+    private async Task<bool> MaintainLeaseAsync(
         Task<OutboxProcessingResult> processing,
         OutboxMessage message,
         CancellationTokenSource drain,
         CancellationTokenSource execution)
     {
-        while (!processing.IsCompleted && options.EnableLeaseRenewal)
+        while (!processing.IsCompleted && context.Options.EnableLeaseRenewal)
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(drain.Token);
-            var delay = Task.Delay(options.LeaseRenewalInterval ?? options.LeaseDuration / 3, clock, wait.Token);
+
+            var delay = Task.Delay(context.Options.LeaseRenewalInterval ?? context.Options.LeaseDuration / 3, context.Clock, wait.Token);
 
             if (await Task.WhenAny(processing, delay).ConfigureAwait(false) == processing)
             {

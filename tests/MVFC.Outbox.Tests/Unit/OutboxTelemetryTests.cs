@@ -7,11 +7,9 @@ using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
-using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
 
@@ -20,33 +18,63 @@ namespace MVFC.Outbox.Tests.Unit;
 public sealed class OutboxTelemetryTests
 {
     private static readonly string[] _activityNames = ["outbox.dispatch", "outbox.process", "outbox.confirm"];
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Should_count_success_only_after_the_store_confirms_ownership(bool saved)
     {
         // Arrange
-        ConcurrentDictionary<string, long> measurements = new(StringComparer.Ordinal);
+        var measurements = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+
         ConcurrentBag<string> tagNames = [];
+
         using var listener = Listen(measurements, tagNames);
+
         ConcurrentBag<string> activities = [];
-        using ActivityListener traces = new()
+
+        using var traces = new ActivityListener()
         {
             ShouldListenTo = source => source.Name == OutboxTelemetry.SourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStopped = activity => activities.Add(activity.OperationName),
         };
+
         ActivitySource.AddActivityListener(traces);
-        var store = Substitute.For<IOutboxStore>();
+
+        var persistence = Substitute.For<IOutboxExecutionPersistence>();
+
         var transport = Substitute.For<IOutboxTransport>();
+
         var message = TestData.Message();
+
         message.LeaseToken = Guid.NewGuid();
+
         var options = TestData.Options();
-        store.ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>())
-            .Returns(new[] { message });
-        store.CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(saved);
-        OutboxDispatcher dispatcher = new(store, transport, options, new FixedTimeProvider(),
-            new(options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
+
+        options.EnableLeaseRenewal = false;
+        options.ConfirmationRetryAttempts = 1;
+        persistence.ClaimAsync(
+            Arg.Is<DateTime>(now => now == FixedTimeProvider.Initial.UtcDateTime),
+            Arg.Is<TimeSpan>(duration => duration == options.LeaseDuration),
+            Arg.Is<int>(count => count == options.BatchSize),
+            false,
+            Arg.Is<CancellationToken>(token => token == TestContext.Current.CancellationToken))
+            .Returns([message]);
+        persistence.CompleteAsync(
+            Arg.Is<Guid>(id => id == message.Id),
+            Arg.Is<Guid>(leaseToken => leaseToken == message.LeaseToken!.Value),
+            Arg.Is<DateTime>(now => now == FixedTimeProvider.Initial.UtcDateTime),
+            Arg.Is<DateTime>(expires => expires == FixedTimeProvider.Initial.UtcDateTime + options.ProcessedRetention),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
+            .Returns(saved);
+        message.LeaseUntilUtc = FixedTimeProvider.Initial.UtcDateTime + options.LeaseDuration;
+        persistence.ReadExecutionAsync(message.Id, Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
+            .Returns(saved ? message : null);
+
+        using var factory = new DispatcherFactory();
+
+        var dispatcher = factory.Create(persistence, transport, options, new FixedTimeProvider());
 
         // Act
         await dispatcher.DispatchAsync(cancellationToken: TestContext.Current.CancellationToken);
@@ -66,25 +94,41 @@ public sealed class OutboxTelemetryTests
     public async Task Should_distinguish_staging_from_observed_persistence(OutboxWriteState state, string expectedCounter)
     {
         // Arrange
-        ConcurrentDictionary<string, long> measurements = new(StringComparer.Ordinal);
+        var measurements = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);
+
         using var listener = Listen(measurements, []);
-        var store = Substitute.For<IOutboxStore>();
-        store.StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>()).Returns(state);
-        AggregateRegistry aggregates = new();
+
+        var persistence = Substitute.For<IOutboxExecutionPersistence>();
+
+        var order = TestData.Order();
+
+        persistence.StageAsync(Arg.Is<IReadOnlyList<OutboxMessage>>(messages => messages.Count == 1 &&
+            messages[0].AggregateId == order.Id.ToString() && messages[0].AggregateType == "order" &&
+            messages[0].TopicId == TestData.TopicId), TestContext.Current.CancellationToken).Returns(state);
+
+        var aggregates = new AggregateRegistry();
+
         aggregates.Map<TestOrder, Guid>(order => order.Id, "order");
-        OutboxPublisher publisher = new(store, aggregates, TestData.Options(), new FixedTimeProvider());
+
+        var publisher = new OutboxPublisher(persistence, aggregates, TestData.Options(), new FixedTimeProvider());
 
         // Act
-        await publisher.For(TestData.Order()).To(TestData.TopicId).EnqueueAsync(TestContext.Current.CancellationToken);
+        await publisher.For(order).To(TestData.TopicId).EnqueueAsync(TestContext.Current.CancellationToken);
 
         // Assert
         measurements.GetValueOrDefault(expectedCounter).Should().Be(1);
         measurements.Values.Sum().Should().Be(1);
+        await persistence.Received(1).StageAsync(
+            Arg.Is<IReadOnlyList<OutboxMessage>>(messages => messages.Count == 1 &&
+                messages[0].AggregateId == order.Id.ToString() && messages[0].AggregateType == "order" &&
+                messages[0].TopicId == TestData.TopicId),
+            TestContext.Current.CancellationToken);
     }
 
     private static MeterListener Listen(ConcurrentDictionary<string, long> values, ConcurrentBag<string> tags)
     {
-        MeterListener listener = new();
+        var listener = new MeterListener();
+
         listener.InstrumentPublished = (instrument, current) =>
         {
             if (instrument.Meter.Name == OutboxTelemetry.SourceName)
@@ -93,10 +137,12 @@ public sealed class OutboxTelemetryTests
         listener.SetMeasurementEventCallback<long>((instrument, value, attributes, _) =>
         {
             values.AddOrUpdate(instrument.Name, value, (_, previous) => previous + value);
+
             foreach (var attribute in attributes)
                 tags.Add(attribute.Key);
         });
         listener.Start();
+
         return listener;
     }
 }

@@ -9,9 +9,11 @@ public partial class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+
         builder.AddPlayground(args);
 
         var app = builder.Build();
+
         await app.InitializePlaygroundAsync().ConfigureAwait(false);
 
         app.MapHealthChecks("/health/ready");

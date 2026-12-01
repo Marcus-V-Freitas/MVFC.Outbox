@@ -14,16 +14,20 @@ namespace MVFC.Outbox.Tests.Unit;
 
 public sealed class OutboxPublisherTests
 {
-    private readonly IOutboxStore _store = Substitute.For<IOutboxStore>();
-    private readonly AggregateRegistry _aggregates = new();
-    private readonly FixedTimeProvider _clock = new();
+    private readonly IOutboxPersistence _persistence = Substitute.For<IOutboxPersistence>();
+
+    private readonly AggregateRegistry _aggregates = new AggregateRegistry();
+
+    private readonly FixedTimeProvider _clock = new FixedTimeProvider();
+
     private readonly OutboxOptions _options = TestData.Options();
+
     private readonly OutboxPublisher _sut;
 
     public OutboxPublisherTests()
     {
         _aggregates.Map<TestOrder, Guid>(x => x.Id, "order");
-        _sut = new(_store, _aggregates, _options, _clock);
+        _sut = new OutboxPublisher(_persistence, _aggregates, _options, _clock);
     }
 
     [Theory]
@@ -33,13 +37,20 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         var first = TestData.Order();
+
         var second = new TestOrder(Guid.NewGuid(), "second");
-        Dictionary<string, string> attributes = new() { ["source"] = "checkout", ["trace-id"] = "trace-123" };
+
+        var attributes = new Dictionary<string, string>() { ["source"] = "checkout", ["trace-id"] = "trace-123" };
+
         IReadOnlyList<OutboxMessage>? staged = null;
-        _store.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged = messages), TestContext.Current.CancellationToken)
+
+        _persistence.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged = messages), TestContext.Current.CancellationToken)
             .Returns(OutboxWriteState.Persisted);
+
         var original = batch ? _sut.ForEach([first, second]) : _sut.For(first);
+
         var publication = original.To(TestData.TopicId).WithProjectId("another-project").WithAttributes(attributes);
+
         attributes["source"] = "changed";
 
         // Act
@@ -48,6 +59,7 @@ public sealed class OutboxPublisherTests
         // Assert
         staged.Should().HaveCount(batch ? 2 : 1);
         staged.Should().OnlyContain(message => message.ProjectId == "another-project");
+
         foreach (var message in staged!)
             JsonSerializer.Deserialize<Dictionary<string, string>>(message.AttributesJson!).Should()
                 .BeEquivalentTo(new Dictionary<string, string> { ["source"] = "checkout", ["trace-id"] = "trace-123" });
@@ -58,9 +70,12 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         List<OutboxMessage> staged = [];
-        _store.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged.AddRange(messages)), TestContext.Current.CancellationToken)
+
+        _persistence.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged.AddRange(messages)), TestContext.Current.CancellationToken)
             .Returns(OutboxWriteState.Persisted);
+
         var original = _sut.For(TestData.Order()).To(TestData.TopicId);
+
         var overridden = original.WithProjectId("another-project");
 
         // Act
@@ -87,7 +102,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -110,7 +125,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -118,13 +133,16 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         IReadOnlyList<OutboxMessage>? staged = null;
-        _store.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged = messages), TestContext.Current.CancellationToken)
+
+        _persistence.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged = messages), TestContext.Current.CancellationToken)
             .Returns(OutboxWriteState.Persisted);
+
         var publication = _sut.For(TestData.Order()).To(TestData.TopicId)
             .WithAttributes(new Dictionary<string, string> { ["source"] = "checkout" });
 
         // Act
         await publication.WithAttributes(null).EnqueueAsync(TestContext.Current.CancellationToken);
+
         var invalid = async () => await publication.WithProjectId(new string('p', 257)).EnqueueAsync(TestContext.Current.CancellationToken);
 
         // Assert
@@ -137,9 +155,12 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         var order = TestData.Order();
+
         var messageId = Guid.NewGuid();
+
         IReadOnlyList<OutboxMessage>? staged = null;
-        _store.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(x => staged = x), TestContext.Current.CancellationToken)
+
+        _persistence.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(x => staged = x), TestContext.Current.CancellationToken)
             .Returns(OutboxWriteState.Staged);
 
         // Act
@@ -150,7 +171,9 @@ public sealed class OutboxPublisherTests
         receipt.WriteState.Should().Be(OutboxWriteState.Staged);
         receipt.MessageIds.Should().Equal(messageId);
         staged.Should().ContainSingle();
+
         var message = staged![0];
+
         message.AggregateId.Should().Be(order.Id.ToString());
         message.AggregateType.Should().Be("order");
         message.TopicId.Should().Be(TestData.TopicId);
@@ -167,7 +190,8 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         var orders = new[] { TestData.Order(), new TestOrder(Guid.NewGuid(), "second") };
-        _store.StageAsync(Arg.Is<IReadOnlyList<OutboxMessage>>(x =>
+
+        _persistence.StageAsync(Arg.Is<IReadOnlyList<OutboxMessage>>(x =>
             x.Count == 2 && x.All(m => m.Priority == 0) && x.Select(m => m.Id).Distinct().Count() == 2),
             TestContext.Current.CancellationToken).Returns(OutboxWriteState.Persisted);
 
@@ -177,7 +201,7 @@ public sealed class OutboxPublisherTests
         // Assert
         receipt.WriteState.Should().Be(OutboxWriteState.Persisted);
         receipt.MessageIds.Should().HaveCount(2);
-        await _store.Received(1).StageAsync(Arg.Is<IReadOnlyList<OutboxMessage>>(x => x.Count == 2), TestContext.Current.CancellationToken);
+        await _persistence.Received(1).StageAsync(Arg.Is<IReadOnlyList<OutboxMessage>>(x => x.Count == 2), TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -193,7 +217,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -207,7 +231,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -272,7 +296,9 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         var id = Guid.NewGuid();
+
         Guid[][] ids = [[], [Guid.Empty, id], [id, id]];
+
         var request = new OutboxEnqueueRequest([TestData.Order(), TestData.Order()], [TestData.TopicId], MessageIds: ids[scenario]);
 
         // Act
@@ -286,7 +312,8 @@ public sealed class OutboxPublisherTests
     public async Task Should_preserve_cancellation_before_writing()
     {
         // Arrange
-        using CancellationTokenSource cancellation = new();
+        using var cancellation = new CancellationTokenSource();
+
         cancellation.Cancel();
 
         // Act
@@ -294,7 +321,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<OperationCanceledException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -308,7 +335,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -324,6 +351,7 @@ public sealed class OutboxPublisherTests
             1 => [],
             _ => [TestData.TopicId, TestData.TopicId]
         };
+
         var request = new OutboxEnqueueRequest([TestData.Order()], topicIds);
 
         // Act
@@ -331,7 +359,7 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -339,10 +367,14 @@ public sealed class OutboxPublisherTests
     {
         // Arrange
         var secondTopic = Guid.NewGuid();
+
         _options.Topics[secondTopic] = "orders.audited";
+
         IReadOnlyList<OutboxMessage>? staged = null;
-        _store.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged = messages), TestContext.Current.CancellationToken)
+
+        _persistence.StageAsync(Arg.Do<IReadOnlyList<OutboxMessage>>(messages => staged = messages), TestContext.Current.CancellationToken)
             .Returns(OutboxWriteState.Persisted);
+
         var order = TestData.Order();
 
         // Act
@@ -377,6 +409,6 @@ public sealed class OutboxPublisherTests
 
         // Assert
         await act.Should().ThrowAsync<ArgumentException>();
-        await _store.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
+        await _persistence.DidNotReceive().StageAsync(Arg.Any<IReadOnlyList<OutboxMessage>>(), Arg.Any<CancellationToken>());
     }
 }

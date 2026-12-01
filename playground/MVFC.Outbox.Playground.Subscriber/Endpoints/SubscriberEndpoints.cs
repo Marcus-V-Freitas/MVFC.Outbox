@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Text;
 using MVFC.Outbox.Playground.Subscriber.Models;
 
@@ -8,11 +8,13 @@ public static class SubscriberEndpoints
 {
     public static WebApplication MapSubscriberEndpoints(this WebApplication app)
     {
-        ConcurrentQueue<Delivery> deliveries = new();
+        var deliveries = new ConcurrentQueue<Delivery>();
+
         app.MapPost("/messages", (PushRequest request) =>
         {
             deliveries.Enqueue(new Delivery(request.Message.MessageId, request.Subscription,
                 Encoding.UTF8.GetString(Convert.FromBase64String(request.Message.Data))));
+
             while (deliveries.Count > 100)
             {
                 deliveries.TryDequeue(out _);

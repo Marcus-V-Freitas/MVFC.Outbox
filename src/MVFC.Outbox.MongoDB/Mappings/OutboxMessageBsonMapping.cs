@@ -1,7 +1,7 @@
-using MVFC.Outbox.Messages;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
+using MVFC.Outbox.Messages;
 
 namespace MVFC.Outbox.MongoDB.Mappings;
 

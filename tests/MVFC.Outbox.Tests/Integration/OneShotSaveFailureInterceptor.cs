@@ -1,11 +1,12 @@
-using MVFC.Outbox.Messages;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using MVFC.Outbox.Messages;
 
 namespace MVFC.Outbox.Tests.Integration;
 
 internal sealed class OneShotSaveFailureInterceptor : SaveChangesInterceptor
 {
     internal Guid TargetId { get; set; }
+
     internal Exception? Failure { get; set; }
 
     public override ValueTask<InterceptionResult<int>> SavingChangesAsync(

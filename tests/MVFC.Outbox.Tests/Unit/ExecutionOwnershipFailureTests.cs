@@ -1,10 +1,10 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Processing;
 using MVFC.Outbox.Tests.Support;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Xunit;
 
@@ -20,12 +20,20 @@ public sealed class ExecutionOwnershipFailureTests
     public async Task Should_cancel_an_inflight_renewal_or_reconciliation_when_the_drain_budget_expires(bool reading)
     {
         // Arrange
-        await using ExecutionHarness harness = new();
+        await using var harness = new ExecutionHarness();
+
         var message = TestData.Message();
+
         await harness.StageAsync(message);
+
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        harness.Transport.PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
         harness.Probe.Before = async (operation, _, token) =>
         {
@@ -38,14 +46,17 @@ public sealed class ExecutionOwnershipFailureTests
             entered.SetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
         };
+
         await using var scope = harness.Provider.CreateAsyncScope();
 
         // Act
         var dispatch = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: stopping.Token).AsTask();
+
         (await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval)).Fire();
         await entered.Task.WaitAsync(Token);
         stopping.Cancel();
         (await harness.TimerAsync(due => due == harness.Options.ShutdownDrainTimeout)).Fire();
+
         var act = async () => await dispatch;
 
         // Assert
@@ -62,11 +73,18 @@ public sealed class ExecutionOwnershipFailureTests
     {
         // Arrange
         var cancellationToken = TestContext.Current.CancellationToken;
-        await using ExecutionHarness harness = new();
+
+        await using var harness = new ExecutionHarness();
+
         harness.Options.ConfirmationRetryAttempts = attempts;
+
         var message = TestData.Message();
+
         await harness.StageAsync(message);
-        harness.Transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        harness.Transport.PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
         harness.Probe.Before = (operation, _, _) =>
         {
@@ -75,11 +93,14 @@ public sealed class ExecutionOwnershipFailureTests
 
             return Task.CompletedTask;
         };
+
         await using var scope = harness.Provider.CreateAsyncScope();
 
         // Act
         var dispatch = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: cancellationToken).AsTask();
+
         (await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval)).Fire();
+
         for (var attempt = 1; attempt < attempts; attempt++)
             (await harness.TimerAsync(due => due > TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(4))).Fire();
 
@@ -105,11 +126,17 @@ public sealed class ExecutionOwnershipFailureTests
     public async Task Should_stop_execution_when_renewal_cannot_establish_safe_ownership(string scenario)
     {
         // Arrange
-        await using ExecutionHarness harness = new();
+        await using var harness = new ExecutionHarness();
+
         harness.Options.ConfirmationRetryAttempts = 1;
+
         var message = TestData.Message();
+
         await harness.StageAsync(message);
-        harness.Transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        harness.Transport.PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
         harness.Probe.Before = async (operation, id, token) =>
         {
@@ -147,22 +174,28 @@ public sealed class ExecutionOwnershipFailureTests
 
             throw new IOException("renewal unavailable");
         };
+
         await using var scope = harness.Provider.CreateAsyncScope();
 
         // Act
         var dispatch = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token).AsTask();
+
         var heartbeat = await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval);
 
         if (scenario == "expired-before-renewal")
             harness.Clock.Now += harness.Options.LeaseDuration;
 
         heartbeat.Fire();
+
         var result = await dispatch;
 
         // Assert
         result.LostLeases.Should().Be(1);
         harness.Probe.Calls.Should().NotContain("complete").And.NotContain("fail");
-        await harness.Transport.Received(1).PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await harness.Transport.Received(1).PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled));
     }
 
     [Theory]
@@ -176,11 +209,17 @@ public sealed class ExecutionOwnershipFailureTests
     public async Task Should_bound_confirmation_recovery_and_never_overwrite_a_replaced_acquisition(string scenario)
     {
         // Arrange
-        await using ExecutionHarness harness = new();
+        await using var harness = new ExecutionHarness();
+
         harness.Options.ConfirmationRetryAttempts = 1;
+
         var message = TestData.Message();
+
         await harness.StageAsync(message);
-        harness.Transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        harness.Transport.PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(_ => new ValueTask(ExecuteAsync()));
         async Task ExecuteAsync()
         {
@@ -193,14 +232,21 @@ public sealed class ExecutionOwnershipFailureTests
             if (scenario == "fail-replaced")
                 throw new IOException("execution failed");
         }
+
         harness.Probe.Before = async (operation, id, token) =>
         {
             if ((operation == "complete" && scenario == "infrastructure") || (operation == "read" && scenario == "read-unavailable"))
                 throw new IOException("persistence unavailable");
 
             if (scenario == operation + "-replaced")
-                await MutateAsync(harness, current => { current.LeaseToken = Guid.NewGuid(); return false; });
+                await MutateAsync(harness, current =>
+                {
+                    current.LeaseToken = Guid.NewGuid();
+
+                    return false;
+                });
         };
+
         await using var scope = harness.Provider.CreateAsyncScope();
 
         // Act
@@ -210,7 +256,10 @@ public sealed class ExecutionOwnershipFailureTests
         result.LostLeases.Should().Be(1);
         result.Processed.Should().Be(0);
         result.Failed.Should().Be(0);
-        await harness.Transport.Received(1).PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await harness.Transport.Received(1).PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled));
     }
 
     [Theory]
@@ -222,10 +271,15 @@ public sealed class ExecutionOwnershipFailureTests
     public async Task Should_not_treat_an_unrelated_error_as_a_confirmed_transition(string difference)
     {
         // Arrange
-        await using ExecutionHarness harness = new();
+        await using var harness = new ExecutionHarness();
+
         var message = TestData.Message();
+
         await harness.StageAsync(message);
-        harness.Transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        harness.Transport.PublishAsync(
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<string>(topic => topic == "orders-created"),
+            Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(_ => new ValueTask(FailAsync()));
         async Task FailAsync()
         {
@@ -236,10 +290,12 @@ public sealed class ExecutionOwnershipFailureTests
                 current.Attempts = difference == "attempts" ? 2 : 1;
                 current.LastErrorCode = difference == "code" ? "different" : nameof(IOException);
                 current.NextAttemptAtUtc = harness.Clock.Now.UtcDateTime.AddDays(1);
+
                 return false;
             });
             throw new IOException("uncertain execution");
         }
+
         await using var scope = harness.Provider.CreateAsyncScope();
 
         // Act
@@ -253,7 +309,9 @@ public sealed class ExecutionOwnershipFailureTests
     internal static async Task MutateAsync(ExecutionHarness harness, Func<OutboxMessage, bool> remove)
     {
         await using var scope = harness.Provider.CreateAsyncScope();
+
         var context = scope.ServiceProvider.GetRequiredService<OutboxDbContext>();
+
         var message = await context.Messages.SingleAsync(Token);
 
         if (remove(message))

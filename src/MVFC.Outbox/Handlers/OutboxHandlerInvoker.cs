@@ -1,6 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Mappings;
 using MVFC.Outbox.Messages;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace MVFC.Outbox.Handlers;
 

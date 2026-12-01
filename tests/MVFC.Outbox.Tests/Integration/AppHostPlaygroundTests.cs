@@ -1,13 +1,12 @@
-using System.Net.Http.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 using FluentAssertions;
-using EntryPoint = MVFC.Outbox.Playground.AppHost.Program;
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Playground.Subscriber.Models;
 using MVFC.Outbox.Tests.Support.Models;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using EntryPoint = MVFC.Outbox.Playground.AppHost.Program;
 
 namespace MVFC.Outbox.Tests.Integration;
 
@@ -25,6 +24,7 @@ public sealed class AppHostPlaygroundTests
 
         // Act
         await using var app = await builder.BuildAsync(TestContext.Current.CancellationToken);
+
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
 
         // Assert
@@ -33,20 +33,26 @@ public sealed class AppHostPlaygroundTests
             "mongo", "postgres", "application", "pubsub", "pubsub-ui", "pubsub-subscriber",
             "mongo-api", "mongo-worker", "mongoef-api", "mongoef-worker", "postgres-api", "postgres-worker"
         ]);
+
         foreach (var resource in model.Resources.OfType<IResourceWithEnvironment>().Where(resource => resource.Name.EndsWith("-api", StringComparison.Ordinal)))
         {
             var configuration = await ExecutionConfigurationBuilder.Create(resource)
                 .WithEnvironmentVariablesConfig()
                 .BuildAsync(new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Publish) { Services = app.Services }), cancellationToken: TestContext.Current.CancellationToken);
+
             var environment = configuration.EnvironmentVariables.ToDictionary(pair => pair.Key, pair => pair.Value);
+
             environment["Outbox__Mode"].Should().Be("ProducerOnly");
         }
+
         foreach (var resource in model.Resources.OfType<IResourceWithEnvironment>().Where(resource => resource.Name.EndsWith("-worker", StringComparison.Ordinal)))
         {
             var configuration = await ExecutionConfigurationBuilder.Create(resource)
                 .WithEnvironmentVariablesConfig()
                 .BuildAsync(new DistributedApplicationExecutionContext(new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Publish) { Services = app.Services }), cancellationToken: TestContext.Current.CancellationToken);
+
             var environment = configuration.EnvironmentVariables.ToDictionary(pair => pair.Key, pair => pair.Value);
+
             environment["Outbox__Mode"].Should().Be("ConsumerProducer");
         }
     }
@@ -57,6 +63,7 @@ public sealed class AppHostPlaygroundTests
     {
         // Arrange
         var token = TestContext.Current.CancellationToken;
+
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<EntryPoint>(token);
 
         foreach (var resource in builder.Resources)
@@ -67,8 +74,11 @@ public sealed class AppHostPlaygroundTests
                 resource.Annotations.Remove(volume);
             }
         }
+
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(token);
+
         stopping.CancelAfter(TimeSpan.FromMinutes(2));
+
         await using var app = await builder.BuildAsync(stopping.Token);
 
         // Act
@@ -78,9 +88,16 @@ public sealed class AppHostPlaygroundTests
         foreach (var name in new[] { "mongo-api", "mongoef-api", "postgres-api" })
         {
             using var client = app.CreateHttpClient(name, "http");
+
             using var response = await client.PostAsJsonAsync("/orders",
-                new { CustomerName = "Aspire Customer", Total = 123.45m }, stopping.Token);
+                new
+                {
+                    CustomerName = "Aspire Customer",
+                    Total = 123.45m
+                }, stopping.Token);
+
             response.EnsureSuccessStatusCode();
+
             var created = await response.Content.ReadFromJsonAsync<ObservedOrder>(stopping.Token);
 
             // Assert
@@ -97,9 +114,11 @@ public sealed class AppHostPlaygroundTests
             stopping.Token.ThrowIfCancellationRequested();
 
             using var subscriber = app.CreateHttpClient("pubsub-subscriber");
+
             while (!stopping.Token.IsCancellationRequested)
             {
                 var deliveries = await subscriber.GetFromJsonAsync<Delivery[]>("/messages", stopping.Token);
+
                 var subscriptions = deliveries!.Where(delivery => delivery.Payload.Contains(created!.Id.ToString()))
                     .Select(delivery => delivery.Subscription).ToArray();
 

@@ -1,15 +1,16 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
+using MVFC.Outbox.Processing.Execution;
 using MVFC.Outbox.Publishing;
 using MVFC.Outbox.Transport;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Extensions;
 
@@ -25,17 +26,23 @@ public static class OutboxServiceCollectionExtensions
         if (services.Any(x => x.ServiceType == typeof(OutboxOptions)))
             throw new InvalidOperationException("AddOutbox must only be called once.");
 
-        OutboxOptions options = LoadOptions(configuration);
+        var options = LoadOptions(configuration);
 
-        AggregateRegistry aggregates = new();
-        OutboxBuilder builder = new(services, options, aggregates);
+        var aggregates = new AggregateRegistry();
+
+        var builder = new OutboxBuilder(services, options, aggregates);
 
         configure(builder);
         options.Validate();
 
-        if (!builder.HasStore)
+        if (!builder.HasPersistence)
         {
             throw new InvalidOperationException("Configure an Outbox persistence provider.");
+        }
+
+        if (options.Mode == OutboxMode.ConsumerProducer && !builder.SupportsExecution)
+        {
+            throw new InvalidOperationException("ConsumerProducer requires IOutboxExecutionPersistence for lease renewal and confirmation recovery.");
         }
 
         if (options.Mode == OutboxMode.ConsumerProducer &&
@@ -71,17 +78,29 @@ public static class OutboxServiceCollectionExtensions
         services.AddSingleton(provider => new OutboxHandlerRegistry(provider.GetRequiredService<IServiceScopeFactory>(), builder.Handlers,
             provider.GetRequiredService<ILogger<OutboxHandlerRegistry>>()));
 
-        services.AddScoped(provider => new OutboxDispatcher(
-            provider.GetRequiredService<IOutboxStore>(),
-            transport: null,
-            provider.GetRequiredService<OutboxOptions>(),
-            provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<RetryDelay>(),
-            provider.GetRequiredService<ILogger<OutboxDispatcher>>(),
-            provider.GetRequiredService<OutboxHandlerRegistry>(),
-            provider.GetRequiredService<IServiceScopeFactory>()));
+        services.AddScoped(CreateDispatcher);
         services.AddScoped<OutboxAdministration>();
         services.AddSingleton<RetryDelay>();
+    }
+
+    private static OutboxDispatcher CreateDispatcher(IServiceProvider provider)
+    {
+        var persistence = provider.GetRequiredService<IOutboxPersistence>() as IOutboxExecutionPersistence
+            ?? throw new InvalidOperationException("Dispatch requires IOutboxExecutionPersistence. Configure an execution persistence provider.");
+
+        var options = provider.GetRequiredService<OutboxOptions>();
+
+        var clock = provider.GetRequiredService<TimeProvider>();
+
+        var retryDelay = provider.GetRequiredService<RetryDelay>();
+
+        var logger = provider.GetRequiredService<ILogger<OutboxDispatcher>>();
+
+        var scopes = provider.GetRequiredService<IServiceScopeFactory>();
+
+        var context = new ProcessingContext(options, clock, retryDelay, logger, scopes);
+
+        return new OutboxDispatcher(persistence, context);
     }
 
     private static void RegisterBackgroundServices(OutboxBuilder builder)
@@ -95,7 +114,7 @@ public static class OutboxServiceCollectionExtensions
 
     private static OutboxOptions LoadOptions(IConfiguration configuration)
     {
-        OutboxOptions options = new();
+        var options = new OutboxOptions();
 
         configuration.GetSection("Outbox").Bind(options);
 

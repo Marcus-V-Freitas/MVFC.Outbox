@@ -19,6 +19,8 @@ Supports .NET 10 and .NET 11.
 dotnet add package MVFC.Outbox.MySql
 ```
 
+This provider implements `IOutboxExecutionPersistence`: manual dispatch and `ConsumerProducer` use the same execution and confirmation flow. `ProducerOnly` enqueues messages without starting the worker. Built-in registration is unchanged; see the [4.0.0 migration guide](../../README.md#upgrading-to-400) for renamed public types and custom providers.
+
 ## Configuration and usage
 
 The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMySQL` and map `model.AddOutbox()` in `OnModelCreating`.

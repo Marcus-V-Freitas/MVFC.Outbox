@@ -9,7 +9,7 @@ internal static class OutboxEnvelopeMapper
 {
     internal static Envelope Map(OutboxMessage message, Uri destination)
     {
-        Envelope envelope = new()
+        var envelope = new Envelope()
         {
             Id = message.Id,
             Data = Encoding.UTF8.GetBytes(message.Payload),

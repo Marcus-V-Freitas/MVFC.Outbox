@@ -1,5 +1,4 @@
 using FluentAssertions;
-using MVFC.Outbox.Extensions;
 using MVFC.Outbox.GcpPubSub;
 using NSubstitute;
 using Wolverine;
@@ -19,11 +18,16 @@ public sealed class GcpPubSubOutboxSenderTests
     {
         // Arrange
         var runtime = Substitute.For<IWolverineRuntime>();
+
         var original = Substitute.For<ISender>();
-        GcpPubSubOutboxSender sender = new(runtime, new() { ProjectId = "default-project" });
+
+        var sender = new GcpPubSubOutboxSender(runtime, new GcpPubSubOutboxOptions() { ProjectId = "default-project" });
+
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
         stopping.Cancel();
-        Envelope envelope = new() { Destination = new Uri("pubsub://default-project/orders") };
+
+        var envelope = new Envelope() { Destination = new Uri("pubsub://default-project/orders") };
 
         // Act
         var act = async () => await sender.SendAsync(envelope, original, projectId, stopping.Token);
@@ -38,11 +42,16 @@ public sealed class GcpPubSubOutboxSenderTests
     {
         // Arrange
         var runtime = Substitute.For<IWolverineRuntime>();
+
         var endpoints = Substitute.For<IEndpointCollection>();
+
         runtime.Endpoints.Returns(endpoints);
+
         var original = Substitute.For<ISender>();
-        Envelope envelope = new() { Destination = new Uri("pubsub://default-project/orders") };
-        GcpPubSubOutboxSender sender = new(runtime, new() { ProjectId = "default-project" });
+
+        var envelope = new Envelope() { Destination = new Uri("pubsub://default-project/orders") };
+
+        var sender = new GcpPubSubOutboxSender(runtime, new GcpPubSubOutboxOptions() { ProjectId = "default-project" });
 
         // Act
         await sender.SendAsync(envelope, original, null, TestContext.Current.CancellationToken);
@@ -57,12 +66,18 @@ public sealed class GcpPubSubOutboxSenderTests
     {
         // Arrange
         var runtime = Substitute.For<IWolverineRuntime>();
+
         var endpoints = Substitute.For<IEndpointCollection>();
+
         runtime.Endpoints.Returns(endpoints);
+
         var original = Substitute.For<ISender>();
+
         original.Destination.Returns(new Uri("local://orders"));
-        Envelope envelope = new() { Destination = new Uri("pubsub://another-project/orders") };
-        GcpPubSubOutboxSender sender = new(runtime, new() { ProjectId = "default-project" });
+
+        var envelope = new Envelope() { Destination = new Uri("pubsub://another-project/orders") };
+
+        var sender = new GcpPubSubOutboxSender(runtime, new GcpPubSubOutboxOptions() { ProjectId = "default-project" });
 
         // Act
         var act = async () => await sender.SendAsync(envelope, original, "another-project", TestContext.Current.CancellationToken);

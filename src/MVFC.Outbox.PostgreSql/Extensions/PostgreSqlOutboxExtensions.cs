@@ -1,9 +1,8 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.Persistence;
-using MVFC.Outbox.PostgreSql.Extensions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace MVFC.Outbox.PostgreSql.Extensions;
 
@@ -14,7 +13,7 @@ public static class PostgreSqlOutboxExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        OutboxBuilder builder = new(services, new(), new());
+        var builder = new OutboxBuilder(services, new OutboxOptions(), new Aggregates.AggregateRegistry());
 
         builder.UsePostgreSql(connectionString);
 
@@ -39,6 +38,6 @@ public static class PostgreSqlOutboxExtensions
             "SELECT COUNT(*)::integer AS \"Value\" FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'outbox' AND indexname = '{0}'"));
         builder.Services.AddScoped<IOutboxSchemaInitializer, RelationalOutboxSchemaInitializer>();
 
-        return builder.UseStore<EntityFrameworkOutboxStore<TContext>>();
+        return builder.UsePersistence<EntityFrameworkOutboxPersistence<TContext>>();
     }
 }

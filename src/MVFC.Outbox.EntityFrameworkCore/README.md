@@ -19,6 +19,8 @@ Supports .NET 10 and .NET 11. Both targets use EF Core 10 for compatibility with
 dotnet add package MVFC.Outbox.EntityFrameworkCore
 ```
 
+This provider implements `IOutboxExecutionPersistence`: manual dispatch and `ConsumerProducer` use the same execution and confirmation flow. `ProducerOnly` enqueues messages without starting the worker. Built-in registration is unchanged; see the [4.0.0 migration guide](../../README.md#upgrading-to-400) for renamed public types and custom providers.
+
 ## Configuration and usage
 
 The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`.
@@ -61,7 +63,7 @@ public sealed class OrderService(ApplicationDbContext database, IOutboxPublisher
 
 ## Supported EF Core providers
 
-This package provides the shared storage layer. Choose a database provider to register `IOutboxStore` and `IOutboxSchemaInitializer`:
+This package provides the shared storage layer. Choose a database provider to register `IOutboxPersistence` and `IOutboxSchemaInitializer`:
 
 | Provider package | Context configuration | Outbox builder | Model mapping |
 |---|---|---|---|

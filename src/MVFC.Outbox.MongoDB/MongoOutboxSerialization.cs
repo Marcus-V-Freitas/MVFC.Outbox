@@ -1,12 +1,12 @@
+using MongoDB.Bson.Serialization;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.MongoDB.Mappings;
-using MongoDB.Bson.Serialization;
 
 namespace MVFC.Outbox.MongoDB;
 
 public static class MongoOutboxSerialization
 {
-    private static readonly Lock _sync = new();
+    private static readonly Lock _sync = new Lock();
 
     public static void Register()
     {

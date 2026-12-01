@@ -2,7 +2,7 @@
 
 [Português](EXECUTION.pt-BR.md) · [Main README](README.md)
 
-The built-in MongoDB Driver, MongoDB EF Core, PostgreSQL and MySQL stores implement the optional [IOutboxExecutionStore](src/MVFC.Outbox/Persistence/IOutboxExecutionStore.cs) contract. The DI-created dispatcher uses a bounded sliding pipeline: a slot covers execution, heartbeat and confirmation. Completion of one message admits another without waiting for the slowest member of a batch. `BatchSize` remains the admission limit per dispatch call; `MaxDegreeOfParallelism` limits active slots per dispatcher, not across replicas. Reserve no more than available capacity. No database transaction remains open during external work.
+The built-in MongoDB Driver, MongoDB EF Core, PostgreSQL and MySQL persistence providers implement the required execution [IOutboxExecutionPersistence](src/MVFC.Outbox/Persistence/IOutboxExecutionPersistence.cs) contract. Every dispatcher uses a bounded sliding pipeline: a slot covers execution, heartbeat and confirmation. Completion of one message admits another without waiting for the slowest member of a batch. `BatchSize` remains the admission limit per dispatch call; `MaxDegreeOfParallelism` limits active slots per dispatcher, not across replicas. Reserve no more than available capacity. No database transaction remains open during external work.
 
 ```mermaid
 flowchart LR
@@ -15,13 +15,81 @@ flowchart LR
     E -->|Applied or ownership lost| G[Release pipeline slot]
 ```
 
+## Internal components
+
+`OutboxWorker` runs one loop per execution slot and a separate maintenance loop. Each slot calls `OutboxDispatcher`, which reserves only the work it can start. A manual call enters the same dispatcher directly.
+
+```mermaid
+flowchart TB
+    Worker[OutboxWorker] -->|One loop per slot| Dispatcher[OutboxDispatcher]
+    Manual[Manual DispatchAsync] --> Dispatcher
+    Worker -->|Independent maintenance loop| Cleanup[OutboxCleanup]
+    Dispatcher -->|ClaimAsync in a fresh scope| Persistence[IOutboxExecutionPersistence]
+    Dispatcher --> Execution[OutboxExecution]
+    Execution --> Processor[OutboxMessageProcessor]
+    Processor --> Delivery[OutboxDelivery]
+    Delivery -->|Transport destination| Transport[IOutboxTransport]
+    Delivery -->|Handler destination| Handlers[OutboxHandlerRegistry]
+    Execution -. While delivery is active .-> Renewal[OutboxLeaseRenewal]
+    Renewal -->|Renew or reconcile in fresh scopes| Persistence
+    Execution -->|Execution result| Confirmation[OutboxConfirmation]
+    Confirmation -->|Scope per persistence attempt| Persistence
+    Cleanup -->|Expired processed messages only| Persistence
+    Persistence --> Database[(Outbox database)]
+```
+
+- `OutboxExecution` owns the slot through delivery, renewal and confirmation. It separates the execution token from the shutdown drain token.
+- `OutboxMessageProcessor` applies the cooperative deadline and classifies execution failures. `OutboxDelivery` selects the configured transport or typed handler and owns the delivery scope.
+- `OutboxLeaseRenewal` maintains the current acquisition while delivery runs. Renewal finishes before confirmation starts; they do not write concurrently for the same acquisition.
+- `OutboxConfirmation` saves the result and reconciles uncertain persistence responses. Each attempt uses a new scope and context.
+- `ProcessingContext` shares options, clock, retry policy, logger and scope factory. Per-message mutable state stays in the execution and confirmation objects.
+
+## Confirmation without reexecution
+
+The execution result is produced once for the current acquisition. Confirmation retries do not call the transport or handler again.
+
+```mermaid
+sequenceDiagram
+    participant E as OutboxExecution
+    participant C as OutboxConfirmation
+    participant P as IOutboxExecutionPersistence
+    E->>C: ConfirmAsync(result, drainToken)
+    loop Up to ConfirmationRetryAttempts while unresolved
+        Note over C,P: New scope and ConfirmationTimeout for this attempt
+        C->>P: ReadExecutionAsync(messageId)
+        P-->>C: Durable state
+        alt Result already committed or acquisition missing/replaced/expired
+            C-->>E: Confirmed outcome or LostLeases
+        else Current token and unexpired lease
+            opt EnableLeaseRenewal
+                C->>P: RenewAsync(id, leaseToken)
+                P-->>C: Ownership result
+            end
+            opt Ownership valid, including successful renewal when enabled
+                C->>P: CompleteAsync or FailAsync
+                alt Write acknowledged
+                    P-->>C: Applied
+                    C-->>E: Published or Failed
+                else False response, exception or lost response
+                    C->>C: Wait before the next attempt, if any
+                end
+            end
+        end
+    end
+    Note over E,C: Stop on a definitive outcome; exhausted unresolved attempts return LostLeases
+```
+
+An exception while reading, renewing or saving can lead to another persistence attempt. The next read can identify a write whose response was lost. If renewal returns `false`, that attempt does not save a result. Neither path reacquires or executes the message. Once a definitive outcome is found, confirmation stops; an unresolved exhausted budget returns `LostLeases`.
+
+The slot is released only after the started execution and its owned resources finish. During shutdown, a definitive result may still be confirmed within `ShutdownDrainTimeout`; an uncertain cancelled execution is left for normal lease recovery. These rules also apply when renewal is disabled.
+
 ## Ownership and time
 
 Every acquisition receives a new GUID, including reacquisition by the same process (ABA). Renewal, success and failure require the current token and an unexpired lease. EF Core also uses optimistic `Version`; native MongoDB uses conditional atomic updates. Renewal and confirmation are serialized **within one acquisition**, using fresh persistence scopes, so a heartbeat cannot invalidate its own confirmation. A stale owner cannot overwrite a new acquisition. External effects are fenced only if the destination itself validates an appropriate token.
 
 All four providers keep the existing caller-supplied UTC contract; this release does not introduce server-time SQL, schema migrations or different clock semantics between providers. Synchronize hosts using NTP. `ClockSkewTolerance` is a conservative bound: the dispatcher claims at `UTC now - tolerance` and renews/confirms at `UTC now + tolerance`. Its default is zero, preserving existing timestamps and requiring synchronized clocks. Tests exercise offsets of ±2 seconds with a 2-second guard. This is not protection against arbitrary skew, clock jumps, long process suspension or unbounded storage latency. Keep renewal and confirmation comfortably inside the lease margin. Timers and cancellation use the injected `TimeProvider`; elapsed local waits do not compare clocks from different pods.
 
-`LeaseRenewalInterval` defaults to one third of `LeaseDuration`. With renewal enabled, validation requires a positive interval and `renewal interval + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`. With renewal disabled, the heartbeat interval is ignored. Publication/handler timeout plus confirmation margin must still fit within the lease, and `ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration` still applies. Clock tolerance cannot be negative. Custom stores without the optional execution contract retain the legacy path and lease-bounded execution; adopting the interface requires atomic renewal and fresh, untracked state reads. Directly constructed dispatchers without a scope factory also retain the legacy path. Use `AddOutbox` to enable the complete execution pipeline.
+`LeaseRenewalInterval` defaults to one third of `LeaseDuration`. With renewal enabled, validation requires a positive interval and `renewal interval + ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration`. With renewal disabled, the heartbeat interval is ignored. Publication/handler timeout plus confirmation margin must still fit within the lease, and `ConfirmationTimeout + 2 × ClockSkewTolerance < LeaseDuration` still applies. Clock tolerance cannot be negative. Custom providers that dispatch messages must implement `IOutboxExecutionPersistence`, including atomic renewal and fresh, untracked state reads. `ProducerOnly` can use just `IOutboxPersistence`. Disabling renewal keeps the same pipeline, confirmation recovery and shutdown drain; execution must fit within the existing lease. Resolve the dispatcher through `AddOutbox`; direct construction now also requires an `IServiceScopeFactory`.
 
 ## Results, retries and uncertainty
 
@@ -56,19 +124,23 @@ The worker keeps independent slot loops, so even a handler that outlives several
 ## Polling, retention and batching decisions
 
 - Healthy cycles that processed work can continue immediately; cycles with no progress retain a minimum poll delay. `IdlePollMax = null` preserves fixed idle polling; a configured ceiling enables bounded exponential idle polling with jitter.
-- Each worker slot polls independently. With the defaults, `MaxDegreeOfParallelism = null` uses `BatchSize = 100`, and `PollInterval` is one second. For a production starting point, consider explicitly setting `MaxDegreeOfParallelism = 5` and `IdlePollMax = "00:00:05"`, then adjust them using observed queue latency, database capacity and replica count. A longer idle interval can delay detection of new work; after processing work, the idle backoff resets. These are configuration suggestions, not measured optimal values. The defaults remain unchanged because there is no workload measurement supporting a change. `BatchSize` limits admission per manual dispatch call; on a capable worker, it also supplies the slot count when no explicit parallelism is set. It is not a global concurrency limit.
+- Each worker slot polls independently. With the defaults, `MaxDegreeOfParallelism = null` uses `BatchSize = 100`, and `PollInterval` is one second. For a production starting point, consider explicitly setting `MaxDegreeOfParallelism = 5` and `IdlePollMax = "00:00:05"`, then adjust them using observed queue latency, database capacity and replica count. A longer idle interval can delay detection of new work; after processing work, the idle backoff resets. These are configuration suggestions, not measured optimal values. The defaults remain unchanged because there is no workload measurement supporting a change. `BatchSize` limits admission per manual dispatch call; on the worker, it also supplies the slot count when no explicit parallelism is set. It is not a global concurrency limit.
 - SQL cleanup can execute up to `CleanupBatchesPerCycle` batches, stopping on a partial/empty batch or cancellation. The default remains one. MongoDB retains its previous periodic cleanup: redundancy was not established for all existing uses, including controlled-clock scenarios. Its native TTL, initialization, index and administrative cleanup are unchanged.
 - **Only successfully confirmed `Processed` messages with expired `ExpiresAtUtc` are eligible for automatic removal.** Lease expiry, age, retry exhaustion and terminal failure do not authorize deletion. `ProcessedRetention` remains measured from persisted successful confirmation. Native MongoDB TTL is asynchronous; never rely on immediate physical deletion. There is no supported transition out of `Processed`.
 - E12's bulk optimization is intentionally not adopted: no validated cross-provider strategy with individual fencing/reconciliation and fewer round-trips was established. Keep individual conditional writes and bounded concurrency; do not introduce a generic batch that weakens ownership guarantees.
 
 ## Compatibility and verification
 
-Release 2.0.0 adds optional public capabilities and configuration, without changing `IOutboxStore` signatures or adding persisted fields/indexes. Existing third-party stores continue to work; complete hardening requires implementing `IOutboxExecutionStore`. Old/new built-in workers can coexist with the same token/version schema and retention policy. Deploy synchronized clocks and configure consistent tolerances before relying on a nonzero skew guard across replicas. Rollback to 1.1.1 requires no data migration, but disables heartbeat, isolated confirmation recovery and sliding dispatch on reverted pods; restore execution timeouts shorter than the lease there.
+Version 4.0.0 removes the previous execution path. Replace `IOutboxStore` with `IOutboxPersistence`, `IOutboxExecutionStore` with `IOutboxExecutionPersistence` and `UseStore<T>()` with `UsePersistence<T>()`. The execution interface inherits the persistence interface and is required for automatic or manual dispatch. `ConsumerProducer` rejects providers without it during registration; resolving a dispatcher in `ProducerOnly` also rejects persistence-only providers. Existing custom producers can continue staging without execution capabilities. Resolve `OutboxDispatcher` from DI; its direct constructor now requires execution persistence and a scope factory instead of a transport. Recompile consumers: these public renames and constructor changes intentionally break source and binary compatibility.
+
+No fields, indexes, serialized values, TTL policies or retention rules change. Old and new built-in workers can share the same token/version schema, but old workers keep their original execution behavior. Deploy synchronized clocks and consistent tolerances. Rollback needs the previous application binaries, not a data migration. For historical rollback to 1.1.1, restore execution timeouts shorter than the lease because that version has no heartbeat or isolated confirmation recovery.
 
 Regression coverage is implemented in [execution tests](tests/MVFC.Outbox.Tests/Unit/ExecutionHardeningTests.cs), [worker tests](tests/MVFC.Outbox.Tests/Unit/ExecutionWorkerTests.cs), [configuration tests](tests/MVFC.Outbox.Tests/Unit/ExecutionConfigurationTests.cs) and [four-provider contracts](tests/MVFC.Outbox.Tests/Integration/ExecutionLeaseContractTests.cs). Existing storage, EF failure-isolation, schema/TTL, transaction and playground tests remain part of `dotnet cake`. Check the run output and per-file coverage report for the actual validation result; test definitions alone are not execution evidence.
 
-Validation on 2026-11-30: dotnet cake passed 409 tests on .NET 11, including real-provider integration and the Aspire playground. All eight library packages reached 100% line and branch coverage. No coverage filters, thresholds, Cake tasks, TTL initializers or benchmark artifacts were changed.
+Validation for 4.0.0 on 2026-12-01: `dotnet cake` passed 413 tests on .NET 11, including real-provider integration and the Aspire playground. All eight library packages reached 100% line and branch coverage; the solution built for .NET 10 and .NET 11. The benchmark project also built successfully. Cake, coverage filters, package versions, TTL behavior and saved benchmark results remain unchanged.
 
-The major version accounts for observable changes: stricter startup timing validation, the new worker execution model and cancellation error codes. Review existing lease/confirmation budgets before upgrading; old configurations with a very small lease margin may now be rejected. If backoffice automation filters `TaskCanceledException`, accept both historical values and the new `ExecutionTimeout`/`ExecutionStopped` values. Existing persisted error codes are not rewritten. No data/schema migration is needed.
+Previous validation on 2026-11-30: dotnet cake passed 409 tests on .NET 11, including real-provider integration and the Aspire playground. All eight library packages reached 100% line and branch coverage. No coverage filters, thresholds, Cake tasks, TTL initializers or benchmark artifacts were changed.
+
+Earlier major releases introduced stricter timing validation, the worker execution model and cancellation error codes; these requirements remain in 4.0.0. Review existing lease/confirmation budgets before upgrading; old configurations with a very small lease margin may now be rejected. If backoffice automation filters `TaskCanceledException`, accept both historical values and the new `ExecutionTimeout`/`ExecutionStopped` values. Existing persisted error codes are not rewritten. No data/schema migration is needed.
 
 If rolling back the conditional-validation fix, restore a valid `LeaseRenewalInterval` or use `null`, even with renewal disabled: the earlier build still validates that unused interval and its lease margin.

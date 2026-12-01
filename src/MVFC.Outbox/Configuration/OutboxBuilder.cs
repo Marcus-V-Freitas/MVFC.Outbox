@@ -1,8 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace MVFC.Outbox.Configuration;
 
@@ -12,7 +12,10 @@ public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions opt
 
     public OutboxOptions Options { get; } = options;
 
-    public bool HasStore { get; private set; }
+    /// <summary>Whether a database persistence provider has already been registered.</summary>
+    public bool HasPersistence { get; private set; }
+
+    internal bool SupportsExecution { get; private set; }
 
     internal Dictionary<string, Func<IServiceProvider, OutboxMessage, CancellationToken, ValueTask>> Handlers { get; } =
         [with(StringComparer.Ordinal)];
@@ -53,16 +56,18 @@ public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions opt
         return this;
     }
 
-    public OutboxBuilder UseStore<TStore>() where TStore : class, IOutboxStore
+    /// <summary>Registers one scoped persistence provider. ConsumerProducer also requires IOutboxExecutionPersistence.</summary>
+    public OutboxBuilder UsePersistence<TPersistence>() where TPersistence : class, IOutboxPersistence
     {
-        if (HasStore)
+        if (HasPersistence)
         {
-            throw new InvalidOperationException("Choose exactly one Outbox store per service collection.");
+            throw new InvalidOperationException("Choose exactly one Outbox persistence provider per service collection.");
         }
 
-        Services.AddScoped<IOutboxStore, TStore>();
+        Services.AddScoped<IOutboxPersistence, TPersistence>();
 
-        HasStore = true;
+        HasPersistence = true;
+        SupportsExecution = typeof(IOutboxExecutionPersistence).IsAssignableFrom(typeof(TPersistence));
 
         return this;
     }

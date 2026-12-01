@@ -6,6 +6,7 @@ namespace MVFC.Outbox.Publishing;
 public sealed class OutboxMessageBuilder
 {
     private readonly IOutboxPublisher _publisher;
+
     private readonly OutboxEnqueueRequest _request;
 
     internal OutboxMessageBuilder(IOutboxPublisher publisher, OutboxEnqueueRequest request)
@@ -24,7 +25,7 @@ public sealed class OutboxMessageBuilder
     {
         ArgumentNullException.ThrowIfNull(destinationIds);
 
-        return new(_publisher, _request with
+        return new OutboxMessageBuilder(_publisher, _request with
         {
             TopicIds = [.. destinationIds],
             DestinationKind = kind,
@@ -33,20 +34,26 @@ public sealed class OutboxMessageBuilder
 
     /// <summary>Overrides the transport's default project for this publication. Null restores the default.</summary>
     public OutboxMessageBuilder WithProjectId(string? projectId) =>
-        new(_publisher, _request with { ProjectId = projectId });
+        new OutboxMessageBuilder(_publisher, _request with
+        {
+            ProjectId = projectId,
+        });
 
     /// <summary>Snapshots the supplied custom attributes for every message in this operation.</summary>
     public OutboxMessageBuilder WithAttributes(IReadOnlyDictionary<string, string>? attributes) =>
-        new(_publisher, _request with
+        new OutboxMessageBuilder(_publisher, _request with
         {
             Attributes = attributes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
         });
 
     public OutboxMessageBuilder WithPriority(int priority) =>
-        new(_publisher, _request with { Priority = priority });
+        new OutboxMessageBuilder(_publisher, _request with
+        {
+            Priority = priority,
+        });
 
     public OutboxMessageBuilder WithMessageIds(params Guid[] messageIds) =>
-        new(_publisher, _request with
+        new OutboxMessageBuilder(_publisher, _request with
         {
             MessageIds = [.. messageIds],
         });

@@ -1,8 +1,8 @@
+﻿using MongoDB.Driver;
 using MVFC.Outbox.Extensions;
 using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.Playground.MongoDB.Models;
 using MVFC.Outbox.Publishing;
-using MongoDB.Driver;
 
 namespace MVFC.Outbox.Playground.MongoDB.Endpoints;
 
@@ -25,7 +25,9 @@ public static class CustomerEndpoints
             var customer = new Customer { Id = Guid.NewGuid(), Name = request.Name };
 
             var database = client.GetDatabase(databaseName);
+
             using var transaction = await client.StartSessionAsync(cancellationToken: cancellationToken);
+
             transaction.StartTransaction();
             outboxSession.Enlist(transaction);
             await database.GetCollection<Customer>("customers")

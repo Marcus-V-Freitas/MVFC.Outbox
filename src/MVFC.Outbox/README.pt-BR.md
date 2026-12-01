@@ -15,11 +15,11 @@ Fornece contratos e builders de DI para publicar cópias das entidades (snapshot
 
 Suporta .NET 10 e .NET 11.
 
-Os provedores integrados usam o contrato opcional `IOutboxExecutionStore` para renovar automaticamente as reservas de mensagens (leases) e tentar gravar cada resultado separadamente, dentro do limite de tentativas configurado.
+Os provedores integrados implementam o contrato `IOutboxExecutionPersistence` para renovar automaticamente as reservas de mensagens (leases) e tentar gravar cada resultado separadamente, dentro do limite de tentativas configurado.
 
-O worker processa mensagens em posições de execução independentes (slots) e executa a manutenção separadamente. Ele pode confirmar trabalhos concluídos durante o encerramento. Provedores customizados sem essa capacidade mantêm o fluxo anterior.
+O worker processa mensagens em posições de execução independentes (slots) e executa a manutenção separadamente. Ele pode confirmar trabalhos concluídos durante o encerramento. Todo dispatcher usa esse fluxo, inclusive quando construído diretamente. Provedores personalizados precisam de `IOutboxExecutionPersistence` para processar; em `ProducerOnly`, basta `IOutboxPersistence`.
 
-Veja [configuração da execução, limites do cancelamento e deploy misto](../../EXECUTION.pt-BR.md). As regras de retenção e TTL nativo do MongoDB continuam as mesmas.
+Veja [configuração da execução, limites do cancelamento e migração de versão](../../EXECUTION.pt-BR.md). As regras de retenção e TTL nativo do MongoDB continuam as mesmas.
 
 `ConfirmationRetryAttempts` inclui a primeira tentativa e limita tanto a confirmação do resultado quanto a recuperação de falhas transitórias de renovação. Não há espera de retry após a última tentativa malsucedida.
 
@@ -41,7 +41,7 @@ dotnet add package MVFC.Outbox
 | `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
 | `MVFC.Outbox.Messages` | `OutboxMessage`, `OutboxStatus`, `OutboxDestinationKind` |
 | `MVFC.Outbox.Handlers` | `IOutboxHandler<T>`, `OutboxHandlerContext<T>` |
-| `MVFC.Outbox.Persistence` | `IOutboxStore`, `IOutboxSchemaInitializer` |
+| `MVFC.Outbox.Persistence` | `IOutboxPersistence`, `IOutboxExecutionPersistence`, `IOutboxSchemaInitializer` |
 | `MVFC.Outbox.Processing` | `OutboxDispatcher`, `OutboxWorker`, `OutboxAdministration`, `RetryDelay` |
 | `MVFC.Outbox.Transport` | `IOutboxTransport` |
 | `MVFC.Outbox.Diagnostics` | Declarações internas de logging gerado |
@@ -159,11 +159,32 @@ public sealed record Order(Guid Id, decimal Total);
 
 * Cada execução de handler roda em um escopo DI exclusivo e recebe `Message`, `MessageId`, `RouteId`, `AggregateId`, `AggregateType`, `Attempt`, `ProjectId` e `Attributes`.
 
-* Handlers devem confirmar seus efeitos antes de retornar e respeitar `CancellationToken` (`HandlerTimeout` tem padrão de `30s` e deve ser menor que `LeaseDuration`).
+* Handlers devem confirmar seus efeitos antes de retornar e respeitar `CancellationToken`. `HandlerTimeout` tem padrão de `30s`; sem renovação, timeout e margem de confirmação precisam caber em `LeaseDuration`.
 
 * A entrega é **pelo menos uma vez**; efeitos persistentes exigem idempotência por `context.MessageId`. Veja o [exemplo completo com recibo transacional](../../playground/MVFC.Outbox.Playground.MongoDB/ProcessOrderHandler.cs).
 
 * Rotas ou handlers ausentes geram erros terminais (`IsTerminal = true`), sem fallback para Pub/Sub.
+
+### Persistência personalizada e processamento manual
+
+Persistência é o componente que grava e consulta as mensagens da Outbox no banco. Registre um provedor personalizado com `outbox.UsePersistence<MinhaPersistencia>()`. Registros integrados como `UseMongoDB` e `UsePostgreSql` já fazem isso.
+
+- `IOutboxPersistence` define gravação, reserva, transições de estado, administração e limpeza. É suficiente para `ProducerOnly`, que não processa mensagens.
+- `IOutboxExecutionPersistence` estende esse contrato com renovação atômica e leitura sem rastreamento. É obrigatório para processar, mesmo com `EnableLeaseRenewal = false`, pois a confirmação ainda consulta o estado persistido.
+- `ConsumerProducer` valida esse suporte no registro. No processamento manual, a validação ocorre ao resolver o dispatcher.
+
+Resolva o dispatcher em um escopo de DI. Execução, retries de confirmação e encerramento seguem as mesmas regras no processamento manual e automático:
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using MVFC.Outbox.Processing;
+
+await using var scope = host.Services.CreateAsyncScope(); // host é o host construído da aplicação
+var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
+var result = await dispatcher.DispatchAsync(cancellationToken: ct);
+```
+
+A versão 4.0.0 substitui os nomes anteriores com `Store` e remove o fluxo alternativo de execução. Recompile as aplicações e siga a [tabela de migração](../../README.pt-BR.md#atualização-para-400). Não é necessária migração do banco.
 
 ## Administração (Backoffice)
 

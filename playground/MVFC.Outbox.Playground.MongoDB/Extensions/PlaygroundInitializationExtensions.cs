@@ -1,16 +1,12 @@
+﻿using MongoDB.Driver;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Extensions;
-using MVFC.Outbox.GcpPubSub;
 using MVFC.Outbox.GcpPubSub.Extensions;
-using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.MongoDB.Extensions;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Playground.MongoDB.Models;
-using MongoDB.Driver;
 using OpenTelemetry;
-using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
 
 namespace MVFC.Outbox.Playground.MongoDB.Extensions;
 
@@ -26,6 +22,7 @@ public static class PlaygroundInitializationExtensions
 
         builder.Services.AddHealthChecks();
         builder.Services.AddOpenApi();
+
         var telemetry = builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
             .WithMetrics(metrics => metrics.AddMeter(OutboxTelemetry.SourceName))
@@ -60,9 +57,13 @@ public static class PlaygroundInitializationExtensions
         await using (var schema = app.Services.CreateAsyncScope())
         {
             var client = schema.ServiceProvider.GetRequiredService<IMongoClient>();
+
             var database = client.GetDatabase(databaseName);
+
             using var cursor = await database.ListCollectionNamesAsync(cancellationToken: app.Lifetime.ApplicationStopping);
+
             var collections = await cursor.ToListAsync(app.Lifetime.ApplicationStopping);
+
             foreach (var collection in new[] { "orders", "customers", "handled_messages" })
             {
                 if (!collections.Contains(collection))

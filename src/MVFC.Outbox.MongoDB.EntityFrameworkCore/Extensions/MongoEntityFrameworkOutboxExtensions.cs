@@ -1,10 +1,9 @@
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
-using MVFC.Outbox.MongoDB.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.Extensions;
 
 namespace MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
 
@@ -15,7 +14,7 @@ public static class MongoEntityFrameworkOutboxExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        OutboxBuilder builder = new(services, new(), new());
+        var builder = new OutboxBuilder(services, new OutboxOptions(), new Aggregates.AggregateRegistry());
 
         builder.UseMongoDBEntityFramework(configure);
 
@@ -31,13 +30,13 @@ public static class MongoEntityFrameworkOutboxExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
 
-        MongoOutboxOptions options = new();
+        var options = new MongoOutboxOptions();
 
         configure(options);
 
         MongoOutboxExtensions.AddMongoOutboxServices(builder, options);
         builder.Services.AddDbContext<MongoOutboxDbContext>((services, db) => db.UseMongoDB(services.GetRequiredService<IMongoClient>(), options.DatabaseName));
 
-        return builder.UseStore<EntityFrameworkOutboxStore<TContext>>();
+        return builder.UsePersistence<EntityFrameworkOutboxPersistence<TContext>>();
     }
 }

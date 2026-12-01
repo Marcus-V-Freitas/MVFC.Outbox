@@ -1,9 +1,8 @@
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.MySql.Extensions;
-using MVFC.Outbox.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Persistence;
 
 namespace MVFC.Outbox.MySql.Extensions;
 
@@ -14,7 +13,7 @@ public static class MySqlOutboxExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        OutboxBuilder builder = new(services, new(), new());
+        var builder = new OutboxBuilder(services, new OutboxOptions(), new Aggregates.AggregateRegistry());
 
         builder.UseMySql(connectionString);
 
@@ -39,6 +38,6 @@ public static class MySqlOutboxExtensions
             "SELECT CAST(COUNT(*) AS SIGNED) AS Value FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'outbox' AND index_name = '{0}'"));
         builder.Services.AddScoped<IOutboxSchemaInitializer, RelationalOutboxSchemaInitializer>();
 
-        return builder.UseStore<EntityFrameworkOutboxStore<TContext>>();
+        return builder.UsePersistence<EntityFrameworkOutboxPersistence<TContext>>();
     }
 }

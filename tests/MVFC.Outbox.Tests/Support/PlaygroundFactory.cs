@@ -7,11 +7,11 @@ namespace MVFC.Outbox.Tests.Support;
 /// <summary>Configuration is read by the application before Build(), so set it before the entrypoint runs. All database playground tests belong to the serial Infrastructure collection.</summary>
 public sealed class PlaygroundFactory<TProgram> : WebApplicationFactory<TProgram> where TProgram : class
 {
-    private readonly Dictionary<string, string?> _previous = new();
+    private readonly Dictionary<string, string?> _previous = new Dictionary<string, string?>();
 
     public PlaygroundFactory(string connection, string database, string mode = "ProducerOnly")
     {
-        Dictionary<string, string> settings = new()
+        var settings = new Dictionary<string, string>()
         {
             ["ConnectionStrings__Application"] = connection,
             ["Outbox__Database"] = database,
@@ -20,6 +20,7 @@ public sealed class PlaygroundFactory<TProgram> : WebApplicationFactory<TProgram
             ["Outbox__PubSub__EmulatorDetection"] = "EmulatorOnly",
             ["Outbox__PubSub__AutoProvision"] = "true"
         };
+
         foreach (var setting in settings)
         {
             _previous[setting.Key] = Environment.GetEnvironmentVariable(setting.Key);
@@ -33,6 +34,7 @@ public sealed class PlaygroundFactory<TProgram> : WebApplicationFactory<TProgram
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+
         foreach (var setting in _previous)
         {
             Environment.SetEnvironmentVariable(setting.Key, setting.Value);

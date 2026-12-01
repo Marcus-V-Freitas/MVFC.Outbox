@@ -1,17 +1,19 @@
+using MongoDB.Driver;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Publishing;
-using MongoDB.Driver;
 
 namespace MVFC.Outbox.MongoDB;
 
-public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutboxExecutionStore
+public sealed class MongoOutboxPersistence : IOutboxExecutionPersistence, IOutboxBacklogReader
 {
     private readonly IMongoClient _client;
+
     private readonly MongoOutboxSession _session;
+
     private readonly IMongoCollection<OutboxMessage> _collection;
 
-    public MongoOutboxStore(IMongoClient client, MongoOutboxOptions options, MongoOutboxSession session)
+    public MongoOutboxPersistence(IMongoClient client, MongoOutboxOptions options, MongoOutboxSession session)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(options);
@@ -27,6 +29,7 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
     public async ValueTask<bool> RenewAsync(Guid id, Guid leaseToken, DateTime nowUtc, TimeSpan leaseDuration, CancellationToken cancellationToken)
     {
         var update = Builders<OutboxMessage>.Update.Set(x => x.LeaseUntilUtc, nowUtc + leaseDuration).Inc(x => x.Version, 1);
+
         var result = await _collection.UpdateOneAsync(Reserved(id, leaseToken, nowUtc), update, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return result.ModifiedCount == 1;
@@ -62,8 +65,10 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
     public async ValueTask<IReadOnlyList<OutboxMessage>> ClaimAsync(
         DateTime nowUtc, TimeSpan leaseDuration, int count, bool retriesFirst, CancellationToken cancellationToken)
     {
-        var filter = Builders<OutboxMessage>.Filter.Where(x => x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc && (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+        var filter = Eligible(nowUtc);
+
         var sorts = Builders<OutboxMessage>.Sort;
+
         var sort = retriesFirst ? sorts.Descending(x => x.Status) : sorts.Ascending(x => x.Status);
 
         sort = sort.Descending(x => x.Priority).Ascending(x => x.QueuedAtUtc).Ascending(x => x.Id);
@@ -76,7 +81,7 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
                                                        .Set(x => x.LeaseUntilUtc, nowUtc + leaseDuration).Inc(x => x.Version, 1);
 
             var claimed = await _collection.FindOneAndUpdateAsync(filter, update,
-                new()
+                new FindOneAndUpdateOptions<OutboxMessage, OutboxMessage>()
                 {
                     Sort = sort,
                     ReturnDocument = ReturnDocument.After,
@@ -138,14 +143,14 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
 
     public async ValueTask<OutboxBacklogSnapshot> ReadBacklogAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
-        var filter = Builders<OutboxMessage>.Filter.Where(x =>
-            x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
-            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+        var filter = Eligible(nowUtc);
+
         var count = await _collection.CountDocumentsAsync(filter, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         var oldest = await _collection.Find(filter).SortBy(x => x.CreatedAtUtc).Limit(1)
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-        return new(count, oldest?.CreatedAtUtc);
+        return new OutboxBacklogSnapshot(count, oldest?.CreatedAtUtc);
     }
 
     public async ValueTask<int> DeleteExpiredAsync(DateTime nowUtc, int count, CancellationToken cancellationToken)
@@ -163,6 +168,11 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
 
         return checked((int)result.DeletedCount);
     }
+
+    private static FilterDefinition<OutboxMessage> Eligible(DateTime nowUtc) =>
+        Builders<OutboxMessage>.Filter.Where(x =>
+            x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
+            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
 
     private static FilterDefinition<OutboxMessage> Reserved(Guid id, Guid token, DateTime nowUtc) =>
         Builders<OutboxMessage>.Filter.Where(x => x.Id == id && x.LeaseToken == token &&

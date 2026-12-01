@@ -1,30 +1,23 @@
-using MVFC.Outbox.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Transport;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Processing.Execution;
 
 /// <summary>Routes a message to its transport or handler and owns the delivery scope.</summary>
-internal sealed class OutboxDelivery(
-    OutboxOptions options, IOutboxTransport? transport, OutboxHandlerRegistry? handlers,
-    IServiceScopeFactory? scopes, ILogger logger)
+internal sealed class OutboxDelivery(ProcessingContext context)
 {
     internal async ValueTask<OutboxProcessingResult> ExecuteAsync(OutboxMessage message, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
 
-        if (scopes is null)
-            return await ExecuteAsync(message, transport, token).ConfigureAwait(false);
-
-        var scope = scopes.CreateAsyncScope();
+        var scope = context.Scopes.CreateAsyncScope();
 
         try
         {
-            return await ExecuteAsync(message, scope.ServiceProvider.GetService<IOutboxTransport>(), token).ConfigureAwait(false);
+            return await RouteAsync(message, scope.ServiceProvider, token).ConfigureAwait(false);
         }
         finally
         {
@@ -34,42 +27,44 @@ internal sealed class OutboxDelivery(
             }
             catch (Exception exception)
             {
-                OutboxLog.ScopeDisposalFailed(logger, message.Id, exception);
+                OutboxLog.ScopeDisposalFailed(context.Logger, message.Id, exception);
             }
         }
     }
 
-    private async ValueTask<OutboxProcessingResult> ExecuteAsync(OutboxMessage message, IOutboxTransport? currentTransport, CancellationToken token)
+    private async ValueTask<OutboxProcessingResult> RouteAsync(OutboxMessage message, IServiceProvider services, CancellationToken token)
     {
         if (message.DestinationKind == OutboxDestinationKind.Handler)
-            return await HandleAsync(message, token).ConfigureAwait(false);
+            return await HandleAsync(message, services.GetService<OutboxHandlerRegistry>(), token).ConfigureAwait(false);
 
         if (message.DestinationKind != OutboxDestinationKind.Transport)
-            return new(message, "DestinationKindInvalid", true);
+            return new OutboxProcessingResult(message, "DestinationKindInvalid", true);
+
+        var currentTransport = services.GetService<IOutboxTransport>();
 
         if (currentTransport is null)
-            return new(message, "TransportNotConfigured", true);
+            return new OutboxProcessingResult(message, "TransportNotConfigured", true);
 
-        if (!options.Topics.TryGetValue(message.TopicId, out var topic))
-            return new(message, "TopicMappingMissing", true);
+        if (!context.Options.Topics.TryGetValue(message.TopicId, out var topic))
+            return new OutboxProcessingResult(message, "TopicMappingMissing", true);
 
         await currentTransport.PublishAsync(message, topic, token).ConfigureAwait(false);
 
-        return new(message);
+        return new OutboxProcessingResult(message);
     }
 
-    private async ValueTask<OutboxProcessingResult> HandleAsync(OutboxMessage message, CancellationToken token)
+    private async ValueTask<OutboxProcessingResult> HandleAsync(OutboxMessage message, OutboxHandlerRegistry? handlers, CancellationToken token)
     {
-        if (!options.HandlerRoutes.TryGetValue(message.TopicId, out var alias) ||
+        if (!context.Options.HandlerRoutes.TryGetValue(message.TopicId, out var alias) ||
             !string.Equals(alias, message.MessageType, StringComparison.Ordinal))
-            return new(message, "HandlerRouteMappingMissing", true);
+            return new OutboxProcessingResult(message, "HandlerRouteMappingMissing", true);
 
         if (message.SchemaVersion != 1)
-            return new(message, "HandlerSchemaVersionUnsupported", true);
+            return new OutboxProcessingResult(message, "HandlerSchemaVersionUnsupported", true);
 
         if (handlers is null || !await handlers.TryExecuteAsync(message, token).ConfigureAwait(false))
-            return new(message, "HandlerMappingMissing", true);
+            return new OutboxProcessingResult(message, "HandlerMappingMissing", true);
 
-        return new(message);
+        return new OutboxProcessingResult(message);
     }
 }

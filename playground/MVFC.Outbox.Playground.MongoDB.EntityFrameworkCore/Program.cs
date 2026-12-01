@@ -1,4 +1,4 @@
-using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Endpoints;
+﻿using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Endpoints;
 using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Extensions;
 using Scalar.AspNetCore;
 
@@ -9,9 +9,11 @@ public partial class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+
         builder.AddPlayground(args);
 
         var app = builder.Build();
+
         await app.InitializePlaygroundAsync();
 
         app.MapHealthChecks("/health/ready");

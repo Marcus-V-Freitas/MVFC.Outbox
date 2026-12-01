@@ -1,5 +1,4 @@
 using FluentAssertions;
-using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Wolverine;
 using NSubstitute;
@@ -19,6 +18,7 @@ public sealed class WolverineTransportTests
 
         // Act
         var destination = resolver.Resolve("orders", null);
+
         var unsupported = () => resolver.Resolve("orders", "another-project");
 
         // Assert
@@ -31,11 +31,15 @@ public sealed class WolverineTransportTests
     {
         // Arrange
         var runtime = Substitute.For<IWolverineRuntime>();
+
         var endpoints = Substitute.For<IOutboxEndpointResolver>();
+
         var collection = Substitute.For<IEndpointCollection>();
+
         runtime.Endpoints.Returns(collection);
         endpoints.Resolve("orders", null).Returns(new Uri("local://orders"));
-        WolverineOutboxTransport transport = new(runtime, endpoints);
+
+        var transport = new WolverineOutboxTransport(runtime, endpoints);
 
         // Act
         var act = async () => await transport.PublishAsync(TestData.Message(), "orders", TestContext.Current.CancellationToken);

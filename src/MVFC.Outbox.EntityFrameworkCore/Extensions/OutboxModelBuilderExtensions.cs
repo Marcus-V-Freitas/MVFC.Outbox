@@ -1,7 +1,7 @@
-using MVFC.Outbox.EntityFrameworkCore.Mappings;
-using MVFC.Outbox.Messages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using MVFC.Outbox.EntityFrameworkCore.Mappings;
+using MVFC.Outbox.Messages;
 
 namespace MVFC.Outbox.EntityFrameworkCore.Extensions;
 

@@ -1,8 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.GcpPubSub.Configuration;
 using MVFC.Outbox.Transport;
 using MVFC.Outbox.Wolverine;
-using Microsoft.Extensions.DependencyInjection;
 using Wolverine;
 
 namespace MVFC.Outbox.GcpPubSub.Extensions;
@@ -18,7 +18,7 @@ public static class GcpPubSubOutboxExtensions
 
         RegisterServices(builder.Services, options);
 
-        GcpPubSubTransportConfiguration transport = new(builder, options);
+        var transport = new GcpPubSubTransportConfiguration(builder, options);
 
         builder.Services.AddWolverine(transport.Configure);
 
@@ -27,7 +27,7 @@ public static class GcpPubSubOutboxExtensions
 
     private static GcpPubSubOutboxOptions CreateOptions(OutboxBuilder builder, Action<GcpPubSubOutboxOptions> configure)
     {
-        GcpPubSubOutboxOptions options = new();
+        var options = new GcpPubSubOutboxOptions();
 
         configure(options);
 

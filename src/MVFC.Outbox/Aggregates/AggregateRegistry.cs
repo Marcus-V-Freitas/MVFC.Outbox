@@ -14,7 +14,7 @@ public sealed class AggregateRegistry
         if (aggregateType.Length > 128)
             throw new ArgumentOutOfRangeException(nameof(aggregateType));
 
-        if (!_mappings.TryAdd(typeof(T), new(aggregateType, entity =>
+        if (!_mappings.TryAdd(typeof(T), new AggregateMapping(aggregateType, entity =>
             Convert.ToString(selector((T)entity), CultureInfo.InvariantCulture) ?? "")))
         {
             throw new InvalidOperationException($"An aggregate mapping already exists for {typeof(T).Name}.");

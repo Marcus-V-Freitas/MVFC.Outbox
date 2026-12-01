@@ -1,12 +1,14 @@
 # Dispatch benchmarks
 
-Measures dispatch coordination and managed memory allocations for batches of 10 and 100 messages. Uses an in-memory store and transport, and includes message creation in the fake store. Database, broker and network throughput are outside this measurement.
+Measures dispatch coordination and managed memory allocations for batches of 10 and 100 messages. Uses an in-memory persistence provider and transport, and includes message creation in the fake persistence provider. Database, broker and network throughput are outside this measurement.
 
 ## Results
 
 - [.NET 10 historical results](results/before/results/MVFC.Outbox.Benchmarks.DispatchBenchmarks-report-github.md): preserved unchanged, using `Dry` (one cold-start measurement).
 
 - [.NET 11 results](results/net11/results/MVFC.Outbox.Benchmarks.DispatchBenchmarks-report-github.md): `ShortRun`, three warmups and three measured iterations, using `InProcessEmitToolchain` on .NET 11.0.0.
+
+The saved .NET 10 and .NET 11 results predate the unified pipeline in 4.0.0. They remain historical measurements, not performance evidence for the current implementation. The current benchmark uses the scoped dispatcher and implements the required execution persistence contract; no saved result files were regenerated.
 
 The runs use different benchmark jobs and code revisions, so the results cannot show whether one runtime is faster or slower. The short .NET 11 run also has wide confidence intervals. For a reliable comparison, use equivalent jobs, the same source revision and controlled environments.
 

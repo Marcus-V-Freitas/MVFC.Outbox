@@ -23,7 +23,7 @@ body:
     id: dotnet_version
     attributes:
       label: .NET version
-      placeholder: "net9.0 / net10.0"
+      placeholder: "net10.0 / net11.0"
     validations:
       required: true
 

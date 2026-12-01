@@ -1,7 +1,7 @@
+﻿using MongoDB.Driver;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.Playground.MongoDB.Models;
-using MongoDB.Driver;
 
 namespace MVFC.Outbox.Playground.MongoDB;
 
@@ -11,7 +11,9 @@ public sealed class ProcessOrderHandler(IMongoClient client, MongoOutboxOptions 
     public async ValueTask HandleAsync(OutboxHandlerContext<Order> context, CancellationToken cancellationToken)
     {
         var database = client.GetDatabase(options.DatabaseName);
+
         using var session = await client.StartSessionAsync(cancellationToken: cancellationToken);
+
         session.StartTransaction();
 
         var receipts = database.GetCollection<HandledMessage>("handled_messages");
@@ -22,7 +24,9 @@ public sealed class ProcessOrderHandler(IMongoClient client, MongoOutboxOptions 
         }
 
         var orders = database.GetCollection<Order>("orders");
+
         var order = await orders.Find(session, order => order.Id == context.Message.Id).SingleAsync(cancellationToken);
+
         order.Processed = true;
         order.ProcessingCount++;
 

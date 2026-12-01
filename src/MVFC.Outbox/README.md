@@ -15,9 +15,9 @@ Provides contracts and declarative DI builders to publish saved copies of entiti
 
 Supports .NET 10 and .NET 11.
 
-Built-in stores use the optional `IOutboxExecutionStore` contract to renew message reservations (leases) automatically and retry saving each result separately, within the configured attempt limit. The worker processes messages in independent slots and runs maintenance separately.
+All built-in persistence providers implement the `IOutboxExecutionPersistence` contract to renew message reservations (leases) automatically and retry saving each result separately, within the configured attempt limit. The worker processes messages in independent slots and runs maintenance separately.
 
-It can confirm completed work during shutdown. Custom stores without this capability keep the previous execution flow. See [execution configuration, cancellation limits and mixed-version deployment](../../EXECUTION.md). The retention rules and native MongoDB TTL stay the same.
+It can confirm completed work during shutdown. Every dispatcher uses this execution flow, including direct construction. Custom providers need `IOutboxExecutionPersistence` to dispatch; `ProducerOnly` can use only `IOutboxPersistence`. See [execution configuration, cancellation limits and version migration](../../EXECUTION.md). The retention rules and native MongoDB TTL stay the same.
 
 `ConfirmationRetryAttempts` includes the first attempt and limits both result confirmation and recovery from transient renewal failures. There is no retry delay after the final failed attempt.
 
@@ -39,7 +39,7 @@ dotnet add package MVFC.Outbox
 | `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
 | `MVFC.Outbox.Messages` | `OutboxMessage`, `OutboxStatus`, `OutboxDestinationKind` |
 | `MVFC.Outbox.Handlers` | `IOutboxHandler<T>`, `OutboxHandlerContext<T>` |
-| `MVFC.Outbox.Persistence` | `IOutboxStore`, `IOutboxSchemaInitializer` |
+| `MVFC.Outbox.Persistence` | `IOutboxPersistence`, `IOutboxExecutionPersistence`, `IOutboxSchemaInitializer` |
 | `MVFC.Outbox.Processing` | `OutboxDispatcher`, `OutboxWorker`, `OutboxAdministration`, `RetryDelay` |
 | `MVFC.Outbox.Transport` | `IOutboxTransport` |
 | `MVFC.Outbox.Diagnostics` | Internal generated logging declarations |
@@ -155,11 +155,32 @@ public sealed record Order(Guid Id, decimal Total);
 
 * Each handler execution runs in its own DI scope and receives `Message`, `MessageId`, `RouteId`, `AggregateId`, `AggregateType`, `Attempt`, `ProjectId` and `Attributes`.
 
-* Handlers must commit their effects before returning and honor `CancellationToken` (`HandlerTimeout` defaults to `30s` and must be shorter than `LeaseDuration`).
+* Handlers must commit their effects before returning and honor `CancellationToken` (`HandlerTimeout` defaults to `30s`; with renewal disabled, timeout plus confirmation must fit within `LeaseDuration`).
 
 * Delivery is **at least once**; persistent side effects require idempotency by `context.MessageId`. See the [complete transaction-idempotent example](../../playground/MVFC.Outbox.Playground.MongoDB/ProcessOrderHandler.cs).
 
 * Missing routes or handlers result in terminal errors (`IsTerminal = true`), never Pub/Sub fallback.
+
+### Custom persistence and manual dispatch
+
+Persistence means the component that saves and reads Outbox messages in the database. Register a custom provider with `outbox.UsePersistence<MyPersistence>()`. Built-in registrations such as `UseMongoDB` and `UsePostgreSql` already do this.
+
+- `IOutboxPersistence` defines staging, acquisition, state transitions, administration and cleanup. It is sufficient for `ProducerOnly`, which does not process messages.
+- `IOutboxExecutionPersistence` extends that contract with atomic lease renewal and untracked state reads. It is required to dispatch, even with `EnableLeaseRenewal = false`, because confirmation still reads durable state.
+- `ConsumerProducer` validates execution support during registration. Manual dispatch validates it when the dispatcher is resolved.
+
+Resolve the dispatcher in a DI scope. The same execution, confirmation retries and shutdown rules apply to manual and automatic processing:
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using MVFC.Outbox.Processing;
+
+await using var scope = host.Services.CreateAsyncScope(); // host is the built application host
+var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
+var result = await dispatcher.DispatchAsync(cancellationToken: ct);
+```
+
+Version 4.0.0 replaces the previous `Store` names and removes its alternate execution path. Recompile consumers and follow the [migration table](../../README.md#upgrading-to-400). No database migration is required.
 
 ## Backoffice administration
 

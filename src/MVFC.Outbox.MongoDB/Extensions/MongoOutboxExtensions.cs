@@ -1,9 +1,8 @@
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.MongoDB.Extensions;
-using MVFC.Outbox.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Persistence;
 
 namespace MVFC.Outbox.MongoDB.Extensions;
 
@@ -14,7 +13,7 @@ public static class MongoOutboxExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        OutboxBuilder builder = new(services, new(), new());
+        var builder = new OutboxBuilder(services, new OutboxOptions(), new Aggregates.AggregateRegistry());
 
         builder.UseMongoDB(configure);
 
@@ -25,14 +24,14 @@ public static class MongoOutboxExtensions
     {
         ArgumentNullException.ThrowIfNull(configure);
 
-        MongoOutboxOptions options = new();
+        var options = new MongoOutboxOptions();
 
         configure(options);
 
         AddMongoOutboxServices(builder, options);
         builder.Services.AddScoped<MongoOutboxSession>();
 
-        return builder.UseStore<MongoOutboxStore>();
+        return builder.UsePersistence<MongoOutboxPersistence>();
     }
 
     public static void AddMongoOutboxServices(OutboxBuilder builder, MongoOutboxOptions options)

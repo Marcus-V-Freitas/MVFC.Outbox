@@ -1,19 +1,15 @@
 using FluentAssertions;
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.Extensions;
-using MVFC.Outbox.GcpPubSub;
-using MVFC.Outbox.GcpPubSub.Extensions;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
-using MVFC.Outbox.MongoDB.Extensions;
-using MVFC.Outbox.MySql;
-using MVFC.Outbox.MySql.Extensions;
-using MVFC.Outbox.PostgreSql;
-using MVFC.Outbox.PostgreSql.Extensions;
-using MVFC.Outbox.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.GcpPubSub.Extensions;
+using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.MySql.Extensions;
+using MVFC.Outbox.PostgreSql.Extensions;
+using MVFC.Outbox.Tests.Support;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Unit;
@@ -28,7 +24,8 @@ public sealed class ToolingConfigurationTests
     public void Should_reject_missing_connections_in_each_provider_schema_registration(string provider, Type expectedException)
     {
         // Arrange
-        ServiceCollection services = new();
+        var services = new ServiceCollection();
+
         Action action = provider switch
         {
             "PostgreSql" => () => services.AddPostgreSqlOutboxSchema(""),
@@ -45,14 +42,16 @@ public sealed class ToolingConfigurationTests
     public void Should_use_default_mongo_database_and_collection_names()
     {
         // Arrange
-        ServiceCollection services = new();
+        var services = new ServiceCollection();
 
         // Act
         services.AddMongoDBOutboxSchema(options => options.ConnectionString = "mongodb://localhost:27017");
+
         using var provider = services.BuildServiceProvider();
 
         // Assert
         var options = provider.GetRequiredService<MongoOutboxOptions>();
+
         options.DatabaseName.Should().Be("outbox");
         options.CollectionName.Should().Be("outbox");
         services.Should().NotContain(service => service.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService));
@@ -68,7 +67,9 @@ public sealed class ToolingConfigurationTests
         }).Build();
 
         // Act
-        var act = () => new ServiceCollection().AddOutbox(configuration, _ => { });
+        var act = () => new ServiceCollection().AddOutbox(configuration, _ =>
+        {
+        });
 
         // Assert
         act.Should().Throw<ArgumentException>();
@@ -78,7 +79,7 @@ public sealed class ToolingConfigurationTests
     public void Should_reject_an_unknown_emulator_detection_mode()
     {
         // Arrange
-        OutboxBuilder builder = new(new ServiceCollection(), TestData.Options(), new());
+        var builder = new OutboxBuilder(new ServiceCollection(), TestData.Options(), new Aggregates.AggregateRegistry());
 
         // Act
         var act = () => builder.UseGcpPubSub(options =>
@@ -101,7 +102,9 @@ public sealed class ToolingConfigurationTests
         }).Build();
 
         // Act
-        var act = () => new ServiceCollection().AddOutbox(configuration, _ => { });
+        var act = () => new ServiceCollection().AddOutbox(configuration, _ =>
+        {
+        });
 
         // Assert
         act.Should().Throw<InvalidOperationException>();
@@ -119,7 +122,9 @@ public sealed class ToolingConfigurationTests
         }).Build();
 
         // Act
-        var act = () => new ServiceCollection().AddOutbox(configuration, _ => { });
+        var act = () => new ServiceCollection().AddOutbox(configuration, _ =>
+        {
+        });
 
         // Assert
         act.Should().Throw<InvalidOperationException>();
@@ -135,7 +140,9 @@ public sealed class ToolingConfigurationTests
         }).Build();
 
         // Act
-        var act = () => new ServiceCollection().AddOutbox(configuration, _ => { });
+        var act = () => new ServiceCollection().AddOutbox(configuration, _ =>
+        {
+        });
 
         // Assert
         act.Should().Throw<ArgumentException>();
@@ -145,7 +152,8 @@ public sealed class ToolingConfigurationTests
     public void Should_allow_handler_only_options_without_broker_topics()
     {
         // Arrange
-        OutboxOptions options = new();
+        var options = new OutboxOptions();
+
         options.HandlerRoutes.Add(Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8"), "order");
 
         // Act

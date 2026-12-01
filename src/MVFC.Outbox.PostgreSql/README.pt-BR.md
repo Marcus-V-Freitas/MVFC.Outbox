@@ -19,6 +19,8 @@ Suporta .NET 10 e .NET 11.
 dotnet add package MVFC.Outbox.PostgreSql
 ```
 
+Este provedor implementa `IOutboxExecutionPersistence`: processamento manual e `ConsumerProducer` usam o mesmo fluxo de execução e confirmação. `ProducerOnly` enfileira mensagens sem iniciar o worker. O registro integrado mantém a mesma configuração; veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400) para os novos nomes públicos e provedores personalizados.
+
 ## Configuração e uso
 
 Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseNpgsql` e mapeie `model.AddOutbox()` em `OnModelCreating`.

@@ -1,6 +1,6 @@
+﻿using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore;
 
@@ -19,6 +19,7 @@ public sealed class ProcessOrderHandler(ApplicationDbContext database) : IOutbox
 
         var order = await database.Orders.SingleAsync(
             order => order.Id == context.Message.Id, cancellationToken);
+
         order.Processed = true;
         order.ProcessingCount++;
 

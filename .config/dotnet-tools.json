@@ -7,19 +7,21 @@
       "commands": [
         "dotnet-cake"
       ],
-      "rollForward": false
+      "rollForward": true
     },
     "dotnet-reportgenerator-globaltool": {
       "version": "5.3.11",
       "commands": [
         "reportgenerator"
-      ]
+      ],
+      "rollForward": true
     },
     "dotnet-coverage": {
       "version": "18.12.0",
       "commands": [
         "dotnet-coverage"
-      ]
+      ],
+      "rollForward": true
     }
   }
 }

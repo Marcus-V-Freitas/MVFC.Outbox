@@ -1,12 +1,12 @@
+using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Publishing;
-using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.EntityFrameworkCore;
 
 /// <summary>Stages application writes; worker state transitions commit in their own scoped context.</summary>
-public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOutboxStore, IOutboxBacklogReader, IOutboxExecutionStore where TContext : DbContext
+public sealed class EntityFrameworkOutboxPersistence<TContext>(TContext context) : IOutboxExecutionPersistence, IOutboxBacklogReader where TContext : DbContext
 {
     public bool SupportsCleanupBatching => context.Database.ProviderName != "MongoDB.EntityFrameworkCore";
 
@@ -35,11 +35,10 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
 
     public async ValueTask<IReadOnlyList<OutboxMessage>> ClaimAsync(DateTime nowUtc, TimeSpan leaseDuration, int count, bool retriesFirst, CancellationToken cancellationToken)
     {
-        var eligible = context.Set<OutboxMessage>().Where(x =>
-            x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
-            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+        var eligible = EligibleQuery(context.Set<OutboxMessage>(), nowUtc);
 
         var ordered = retriesFirst ? eligible.OrderByDescending(x => x.Status) : eligible.OrderBy(x => x.Status);
+
         var candidates = await ordered.ThenByDescending(x => x.Priority).ThenBy(x => x.QueuedAtUtc)
                                       .ThenBy(x => x.Id).Take(count).ToListAsync(cancellationToken).ConfigureAwait(false);
 
@@ -125,9 +124,7 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
 
     public async ValueTask<OutboxBacklogSnapshot> ReadBacklogAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
-        var query = context.Set<OutboxMessage>()
-                           .AsNoTracking()
-                           .Where(x =>x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc && (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
+        var query = EligibleQuery(context.Set<OutboxMessage>().AsNoTracking(), nowUtc);
 
         var count = await query.LongCountAsync(cancellationToken)
                                .ConfigureAwait(false);
@@ -137,7 +134,7 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
                                 .FirstOrDefaultAsync(cancellationToken)
                                 .ConfigureAwait(false);
 
-        return new(count, oldest);
+        return new OutboxBacklogSnapshot(count, oldest);
     }
 
     public async ValueTask<int> DeleteExpiredAsync(DateTime nowUtc, int count, CancellationToken cancellationToken)
@@ -153,6 +150,10 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
 
         return expired.Count;
     }
+
+    private static IQueryable<OutboxMessage> EligibleQuery(IQueryable<OutboxMessage> messages, DateTime nowUtc) =>
+        messages.Where(x => x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc &&
+            (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
 
     private Task<OutboxMessage?> ReservedAsync(Guid id, Guid token, DateTime now, CancellationToken cancellationToken) =>
         context.Set<OutboxMessage>().SingleOrDefaultAsync(x => x.Id == id && x.LeaseToken == token && x.LeaseUntilUtc > now && x.Status != OutboxStatus.Processed, cancellationToken);

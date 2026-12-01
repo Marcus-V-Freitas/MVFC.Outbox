@@ -1,4 +1,8 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.Extensions;
@@ -9,10 +13,6 @@ using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using NSubstitute;
 using Xunit;
 
@@ -26,8 +26,9 @@ public sealed class ConfigurationTests
     public void Should_resolve_an_optional_project_without_changing_the_default(string? projectId, string expected)
     {
         // Arrange
-        GcpPubSubOutboxOptions options = new() { ProjectId = "default-project" };
-        GcpPubSubEndpointResolver resolver = new(options);
+        var options = new GcpPubSubOutboxOptions() { ProjectId = "default-project" };
+
+        var resolver = new GcpPubSubEndpointResolver(options);
 
         // Act
         var destination = resolver.Resolve("orders", projectId);
@@ -60,6 +61,7 @@ public sealed class ConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
         Action<OutboxOptions>[] invalidate =
         [
             x => x.BatchSize = 0, x => x.MaximumEnqueueBatchSize = 0, x => x.MaximumPayloadBytes = 0,
@@ -71,6 +73,7 @@ public sealed class ConfigurationTests
             x => x.Topics.Clear(), x => x.Topics = new Dictionary<Guid, string> { [Guid.Empty] = "topic" },
             x => x.Topics[TestData.TopicId] = " "
         ];
+
         options.EnableLeaseRenewal = false;
         invalidate[scenario](options);
 
@@ -86,6 +89,7 @@ public sealed class ConfigurationTests
     {
         // Arrange
         var services = Services();
+
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Outbox:Topics:" + TestData.TopicId] = "configured-topic",
@@ -94,8 +98,10 @@ public sealed class ConfigurationTests
 
         // Act
         services.AddOutbox(configuration, builder => builder.ProducerOnly()
-            .UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>().MapAggregate<TestOrder, Guid>(x => x.Id, "order"));
+            .UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>().MapAggregate<TestOrder, Guid>(x => x.Id, "order"));
+
         using var provider = services.BuildServiceProvider();
+
         using var scope = provider.CreateScope();
 
         // Assert
@@ -110,10 +116,12 @@ public sealed class ConfigurationTests
     {
         // Arrange
         var services = Services();
+
         services.AddSingleton(Substitute.For<IOutboxTransport>());
 
         // Act
-        Add(services, builder => builder.ConsumerProducer().UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>());
+        Add(services, builder => builder.ConsumerProducer().UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>());
+
         using var provider = services.BuildServiceProvider();
 
         // Assert
@@ -132,10 +140,12 @@ public sealed class ConfigurationTests
         // Act
         Action act = scenario switch
         {
-            0 => () => Add(services, _ => { }),
-            1 => () => Add(services, builder => builder.ConsumerProducer().UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>()),
-            _ => () => Add(services, builder => builder.UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>()
-                .UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>())
+            0 => () => Add(services, _ =>
+            {
+            }),
+            1 => () => Add(services, builder => builder.ConsumerProducer().UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>()),
+            _ => () => Add(services, builder => builder.UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>()
+                .UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>())
         };
 
         // Assert
@@ -147,10 +157,11 @@ public sealed class ConfigurationTests
     {
         // Arrange
         var services = Services();
-        Add(services, builder => builder.UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>());
+
+        Add(services, builder => builder.UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>());
 
         // Act
-        var act = () => Add(services, builder => builder.UseStore<EntityFrameworkOutboxStore<OutboxDbContext>>());
+        var act = () => Add(services, builder => builder.UsePersistence<EntityFrameworkOutboxPersistence<OutboxDbContext>>());
 
         // Assert
         act.Should().Throw<InvalidOperationException>();
@@ -163,10 +174,11 @@ public sealed class ConfigurationTests
     public void Should_validate_gcp_project_and_topic_ids(string topic)
     {
         // Arrange
-        OutboxBuilder builder = new(new ServiceCollection(), TestData.Options(), new());
+        var builder = new OutboxBuilder(new ServiceCollection(), TestData.Options(), new Aggregates.AggregateRegistry());
 
         // Act
         builder.Options.Topics[TestData.TopicId] = topic;
+
         var invalidTopic = () => builder.UseGcpPubSub(x => x.ProjectId = "project");
 
         // Assert
@@ -177,14 +189,14 @@ public sealed class ConfigurationTests
     public void Should_register_production_pubsub_without_emulator_credentials()
     {
         // Arrange
-        OutboxBuilder builder = new(new ServiceCollection(), TestData.Options(), new());
+        var builder = new OutboxBuilder(new ServiceCollection(), TestData.Options(), new Aggregates.AggregateRegistry());
 
         // Act
         builder.UseGcpPubSub(x => x.ProjectId = "project");
 
         // Assert
         builder.Services.Should().Contain(x => x.ServiceType == typeof(IOutboxTransport));
-        new GcpPubSubEndpointResolver(new()
+        new GcpPubSubEndpointResolver(new GcpPubSubOutboxOptions()
         {
             ProjectId = "project"
         }).Resolve("orders")
@@ -198,9 +210,12 @@ public sealed class ConfigurationTests
     public void Should_validate_mongo_options_and_session_state(int invalidField)
     {
         // Arrange
-        MongoOutboxOptions options = new();
-        MongoOutboxSession session = new();
+        var options = new MongoOutboxOptions();
+
+        var session = new MongoOutboxSession();
+
         var handle = Substitute.For<global::MongoDB.Driver.IClientSessionHandle>();
+
         handle.IsInTransaction.Returns(false);
 
         // Act
@@ -224,10 +239,12 @@ public sealed class ConfigurationTests
     public void Should_reject_an_empty_gcp_project()
     {
         // Arrange
-        OutboxBuilder builder = new(new ServiceCollection(), TestData.Options(), new());
+        var builder = new OutboxBuilder(new ServiceCollection(), TestData.Options(), new Aggregates.AggregateRegistry());
 
         // Act
-        var act = () => builder.UseGcpPubSub(_ => { });
+        var act = () => builder.UseGcpPubSub(_ =>
+        {
+        });
 
         // Assert
         act.Should().Throw<ArgumentException>();
@@ -235,8 +252,10 @@ public sealed class ConfigurationTests
 
     private static ServiceCollection Services()
     {
-        ServiceCollection services = new();
+        var services = new ServiceCollection();
+
         services.AddDbContext<OutboxDbContext>(x => x.UseInMemoryDatabase(Guid.NewGuid().ToString()));
+
         return services;
     }
 
