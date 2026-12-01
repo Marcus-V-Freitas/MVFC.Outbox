@@ -1,16 +1,16 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using FluentAssertions;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
+using Sample = MVFC.Outbox.Playground.PostgreSql;
+using MVFC.Outbox.Playground.PostgreSql.Models;
+using MVFC.Outbox.Tests.Support;
 using Microsoft.AspNetCore.TestHost;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using MVFC.Outbox.Tests.Support;
-using MVFC.Outbox.Playground.PostgreSql.Models;
-using Sample = MVFC.Outbox.Playground.PostgreSql;
 using Xunit;
-using FluentAssertions;
-using System.Net.Http.Json;
 
 namespace MVFC.Outbox.Tests.Integration;
 

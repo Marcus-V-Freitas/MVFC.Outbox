@@ -1,12 +1,12 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Configuration;
-using MVFC.Outbox.DependencyInjection;
 using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Transport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Xunit;
 

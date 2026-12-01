@@ -1,4 +1,6 @@
-namespace MVFC.Outbox.Publishing;
+using MVFC.Outbox.Publishing;
+
+namespace MVFC.Outbox.Extensions;
 
 public static class OutboxPublisherExtensions
 {

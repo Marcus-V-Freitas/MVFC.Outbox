@@ -1,7 +1,8 @@
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.EntityFrameworkCore.Extensions;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 
 namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore;
 

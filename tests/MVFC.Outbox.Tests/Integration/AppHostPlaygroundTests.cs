@@ -3,10 +3,11 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 using FluentAssertions;
-using Microsoft.Extensions.DependencyInjection;
-using MVFC.Outbox.Playground.Subscriber.Models;
-using Xunit;
 using EntryPoint = MVFC.Outbox.Playground.AppHost.Program;
+using MVFC.Outbox.Playground.Subscriber.Models;
+using MVFC.Outbox.Tests.Support.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
 
 namespace MVFC.Outbox.Tests.Integration;
 
@@ -112,6 +113,4 @@ public sealed class AppHostPlaygroundTests
             stopping.Token.ThrowIfCancellationRequested();
         }
     }
-
-    private sealed record ObservedOrder(Guid Id, int ProcessingCount);
 }

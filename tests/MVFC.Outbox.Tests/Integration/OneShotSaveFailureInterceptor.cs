@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using MVFC.Outbox.Messages;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace MVFC.Outbox.Tests.Integration;
 

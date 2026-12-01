@@ -1,9 +1,9 @@
-using MVFC.Outbox.Messages;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Messages;
 using MVFC.Outbox.Tests.Support;
+using MVFC.Outbox.Tests.Support.Interceptors;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Unit;
@@ -68,15 +68,5 @@ public sealed class EntityFrameworkConcurrencyTests
         completed.Should().BeFalse();
         owner.ChangeTracker.Entries<OutboxMessage>().Should().BeEmpty();
         (await competitor.Messages.AsNoTracking().SingleAsync(Token)).Status.Should().Be(OutboxStatus.Pending);
-    }
-
-    private sealed class BeforeSaveInterceptor(Func<Task> beforeSave) : SaveChangesInterceptor
-    {
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            await beforeSave();
-            return result;
-        }
     }
 }

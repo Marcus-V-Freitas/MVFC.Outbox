@@ -1,10 +1,10 @@
+using System.Text.Json;
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
+using MVFC.Outbox.Mappings;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
-using System.Text;
-using System.Text.Json;
 
 namespace MVFC.Outbox.Publishing;
 
@@ -12,6 +12,8 @@ public sealed class OutboxPublisher(
     IOutboxStore store, AggregateRegistry aggregates, OutboxOptions options, TimeProvider timeProvider)
     : IOutboxPublisher
 {
+    private readonly OutboxMessageMapper _mapper = new(aggregates, options);
+
     public async ValueTask<OutboxReceipt> EnqueueAsync(OutboxEnqueueRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -23,14 +25,18 @@ public sealed class OutboxPublisher(
 
         var topicIds = request.TopicIds ?? throw new ArgumentException("Topic IDs are required.", nameof(request));
         var destinations = ValidateDestination(request, topicIds);
+
         ValidateBatch(request, topicIds.Count);
         ValidateMessageIds(request, topicIds.Count);
+
         var attributesJson = SerializeMetadata(request);
-        var messages = CreateMessages(request, topicIds, destinations, attributesJson);
+        OutboxEnqueueContext context = new(request, topicIds, destinations, attributesJson, timeProvider.GetUtcNow().UtcDateTime);
+        var messages = _mapper.Map(context);
 
         var state = await store.StageAsync(messages, cancellationToken).ConfigureAwait(false);
 
         var counter = state == OutboxWriteState.Persisted ? OutboxTelemetry.Enqueued : OutboxTelemetry.Staged;
+
         counter.Add(messages.Count, new KeyValuePair<string, object?>("provider", store.GetType().Name));
 
         return new([.. messages.Select(x => x.Id)], state);
@@ -52,68 +58,12 @@ public sealed class OutboxPublisher(
             throw new ArgumentException("The destination GUID is not configured.", nameof(request));
 
         return destinations;
-
     }
 
     private void ValidateBatch(OutboxEnqueueRequest request, int topicCount)
     {
         if (request.Entities.Count == 0 || (long)request.Entities.Count * topicCount > options.MaximumEnqueueBatchSize)
             throw new ArgumentOutOfRangeException(nameof(request), "The batch must be nonempty and within the configured limit.");
-    }
-
-    private List<OutboxMessage> CreateMessages(
-        OutboxEnqueueRequest request,
-        IReadOnlyList<Guid> topicIds,
-        IDictionary<Guid, string> destinations,
-        string? attributesJson)
-    {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var totalMessages = request.Entities.Count * topicIds.Count;
-        List<OutboxMessage> messages = [with(totalMessages)];
-
-        for (var i = 0; i < request.Entities.Count; i++)
-        {
-            var entity = request.Entities[i] ?? throw new ArgumentException("A batch cannot contain null entities.", nameof(request));
-            var mapping = aggregates.Get(entity.GetType());
-
-            if (request.DestinationKind == OutboxDestinationKind.Handler &&
-                topicIds.Any(topicId => !string.Equals(destinations[topicId], mapping.AggregateType, StringComparison.Ordinal)))
-            {
-                throw new ArgumentException("The handler route does not match the entity's registered type alias.", nameof(request));
-            }
-
-            var aggregateId = mapping.GetId(entity);
-
-            if (string.IsNullOrWhiteSpace(aggregateId) || aggregateId.Length > 256)
-                throw new ArgumentException("The aggregate ID must contain between 1 and 256 characters.", nameof(request));
-
-            var payload = JsonSerializer.Serialize(entity, entity.GetType(), JsonSerializerOptions.Web);
-
-            if (Encoding.UTF8.GetByteCount(payload) > options.MaximumPayloadBytes)
-                throw new ArgumentException("The serialized payload exceeds the configured byte limit.", nameof(request));
-
-            for (var t = 0; t < topicIds.Count; t++)
-            {
-                messages.Add(new()
-                {
-                    Id = request.MessageIds?[i * topicIds.Count + t] ?? Guid.NewGuid(),
-                    TopicId = topicIds[t],
-                    DestinationKind = request.DestinationKind,
-                    AggregateId = aggregateId,
-                    AggregateType = mapping.AggregateType,
-                    MessageType = mapping.AggregateType,
-                    Payload = payload,
-                    ProjectId = request.ProjectId,
-                    AttributesJson = attributesJson,
-                    Priority = request.Priority,
-                    CreatedAtUtc = now,
-                    QueuedAtUtc = now,
-                    NextAttemptAtUtc = now,
-                });
-            }
-        }
-
-        return messages;
     }
 
     private static string? SerializeMetadata(OutboxEnqueueRequest request)
@@ -135,6 +85,7 @@ public sealed class OutboxPublisher(
             if (attribute.Key is "outbox-message-id" or "outbox-topic-id" or "aggregate-id" or "aggregate-type" or "schema-version")
                 throw new ArgumentException("Custom attributes cannot overwrite Outbox metadata.", nameof(request));
         }
+
         return JsonSerializer.Serialize(request.Attributes);
     }
 

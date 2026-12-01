@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
-namespace MVFC.Outbox.DependencyInjection;
+namespace MVFC.Outbox.Extensions;
 
 public static class OutboxServiceCollectionExtensions
 {
@@ -29,6 +29,7 @@ public static class OutboxServiceCollectionExtensions
 
         AggregateRegistry aggregates = new();
         OutboxBuilder builder = new(services, options, aggregates);
+
         configure(builder);
         options.Validate();
 
@@ -43,18 +44,30 @@ public static class OutboxServiceCollectionExtensions
             throw new InvalidOperationException("Configure a transport or a handler for ConsumerProducer mode.");
         }
 
-        return RegisterServices(services, options, aggregates, builder);
+        return RegisterServices(builder, aggregates);
     }
 
-    private static IServiceCollection RegisterServices(
-        IServiceCollection services, OutboxOptions options, AggregateRegistry aggregates, OutboxBuilder builder)
+    private static IServiceCollection RegisterServices(OutboxBuilder builder, AggregateRegistry aggregates)
     {
-        services.AddSingleton(options);
+        var services = builder.Services;
+
+        services.AddSingleton(builder.Options);
         services.AddLogging();
         services.AddSingleton(aggregates);
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.TryAddSingleton<Random>(Random.Shared);
         services.AddScoped<IOutboxPublisher, OutboxPublisher>();
+
+        RegisterProcessingServices(builder);
+        RegisterBackgroundServices(builder);
+
+        return services;
+    }
+
+    private static void RegisterProcessingServices(OutboxBuilder builder)
+    {
+        var services = builder.Services;
+
         services.AddSingleton(provider => new OutboxHandlerRegistry(provider.GetRequiredService<IServiceScopeFactory>(), builder.Handlers,
             provider.GetRequiredService<ILogger<OutboxHandlerRegistry>>()));
 
@@ -69,37 +82,37 @@ public static class OutboxServiceCollectionExtensions
             provider.GetRequiredService<IServiceScopeFactory>()));
         services.AddScoped<OutboxAdministration>();
         services.AddSingleton<RetryDelay>();
+    }
 
-        if (options.Mode == OutboxMode.ConsumerProducer)
-            services.AddHostedService<OutboxWorker>();
+    private static void RegisterBackgroundServices(OutboxBuilder builder)
+    {
+        if (builder.Options.Mode == OutboxMode.ConsumerProducer)
+            builder.Services.AddHostedService<OutboxWorker>();
 
-        if (options.BacklogSamplingInterval is not null)
-            services.AddHostedService<OutboxBacklogMonitor>();
-
-        return services;
+        if (builder.Options.BacklogSamplingInterval is not null)
+            builder.Services.AddHostedService<OutboxBacklogMonitor>();
     }
 
     private static OutboxOptions LoadOptions(IConfiguration configuration)
     {
         OutboxOptions options = new();
+
         configuration.GetSection("Outbox").Bind(options);
 
-        foreach (var topic in configuration.GetSection("Outbox:Topics").GetChildren())
-        {
-            if (!Guid.TryParse(topic.Key, out var topicId))
-                throw new ArgumentException("Each Outbox topic key must be a GUID.", nameof(configuration));
-
-            options.Topics.Add(topicId, topic.Value ?? "");
-        }
-
-        foreach (var route in configuration.GetSection("Outbox:HandlerRoutes").GetChildren())
-        {
-            if (!Guid.TryParse(route.Key, out var routeId))
-                throw new ArgumentException("Each Outbox handler route key must be a GUID.", nameof(configuration));
-
-            options.HandlerRoutes.Add(routeId, route.Value ?? "");
-        }
+        LoadDestinations(configuration.GetSection("Outbox:Topics"), options.Topics, "topic");
+        LoadDestinations(configuration.GetSection("Outbox:HandlerRoutes"), options.HandlerRoutes, "handler route");
 
         return options;
+    }
+
+    private static void LoadDestinations(IConfigurationSection configuration, IDictionary<Guid, string> destinations, string kind)
+    {
+        foreach (var destination in configuration.GetChildren())
+        {
+            if (!Guid.TryParse(destination.Key, out var id))
+                throw new ArgumentException($"Each Outbox {kind} key must be a GUID.", nameof(configuration));
+
+            destinations.Add(id, destination.Value ?? "");
+        }
     }
 }

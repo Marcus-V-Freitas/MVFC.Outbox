@@ -1,10 +1,11 @@
+using System.Text.Json;
+using FluentAssertions;
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Publishing;
-using System.Text.Json;
-using FluentAssertions;
 using MVFC.Outbox.Tests.Support;
 using NSubstitute;
 using Xunit;

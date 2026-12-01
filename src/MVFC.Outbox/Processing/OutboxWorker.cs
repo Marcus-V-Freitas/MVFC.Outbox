@@ -1,6 +1,7 @@
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Persistence;
+using MVFC.Outbox.Processing.Workers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ public sealed class OutboxWorker(
     {
         using CancellationTokenSource budget = new(options.ShutdownDrainTimeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
+
         await base.StopAsync(linked.Token).ConfigureAwait(false);
     }
 
@@ -28,6 +30,7 @@ public sealed class OutboxWorker(
         if (!capable)
         {
             await RunSlotAsync(single: false, maintain: true, stoppingToken).ConfigureAwait(false);
+
             return;
         }
 
@@ -37,34 +40,15 @@ public sealed class OutboxWorker(
 
     private async Task RunSlotAsync(bool single, bool maintain, CancellationToken stoppingToken)
     {
-        var freshBatches = 0;
-        var nextCleanup = clock.GetUtcNow();
-        var failures = 0;
-        var emptyCycles = 0;
+        SlotState state = new(single, maintain, clock.GetUtcNow());
 
         while (!stoppingToken.IsCancellationRequested)
         {
             TimeSpan delay;
+
             try
             {
-                var scope = scopes.CreateAsyncScope();
-                await using var scopeDisposal = scope.ConfigureAwait(false);
-                var retriesFirst = ++freshBatches > options.FreshBatchesBeforeRetry;
-
-                if (retriesFirst)
-                    freshBatches = 0;
-
-                var result = await DispatchAsync(scope.ServiceProvider, single, retriesFirst, stoppingToken).ConfigureAwait(false);
-                emptyCycles = result.Claimed == 0 ? Math.Min(emptyCycles + 1, 30) : 0;
-                delay = PollingDelay(result, emptyCycles);
-
-                if (maintain && clock.GetUtcNow() >= nextCleanup)
-                {
-                    await CleanupAsync(scope.ServiceProvider, stoppingToken).ConfigureAwait(false);
-                    nextCleanup = clock.GetUtcNow() + options.CleanupInterval;
-                }
-
-                failures = 0;
+                delay = await RunCycleAsync(state, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -73,18 +57,54 @@ public sealed class OutboxWorker(
             catch (Exception exception)
             {
                 OutboxLog.CycleFailed(logger, exception);
-                failures = Math.Min(failures + 1, 30);
-                delay = Backoff(failures, options.InfrastructureBackoffMax);
+
+                state.Failures = Math.Min(state.Failures + 1, 30);
+                delay = Backoff(state.Failures, options.InfrastructureBackoffMax);
             }
 
-            try
-            {
-                await Task.Delay(delay, clock, stoppingToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
+            if (!await WaitAsync(delay, stoppingToken).ConfigureAwait(false))
                 break;
-            }
+        }
+    }
+
+    private async Task<TimeSpan> RunCycleAsync(SlotState state, CancellationToken token)
+    {
+        var scope = scopes.CreateAsyncScope();
+        await using var disposal = scope.ConfigureAwait(false);
+        var retriesFirst = ++state.FreshBatches > options.FreshBatchesBeforeRetry;
+
+        if (retriesFirst)
+            state.FreshBatches = 0;
+
+        var result = await DispatchAsync(scope.ServiceProvider, state.Single, retriesFirst, token).ConfigureAwait(false);
+
+        state.EmptyCycles = result.Claimed == 0 ? Math.Min(state.EmptyCycles + 1, 30) : 0;
+
+        var delay = PollingDelay(result, state.EmptyCycles);
+
+        if (state.Maintain && clock.GetUtcNow() >= state.NextCleanup)
+        {
+            await CleanupAsync(scope.ServiceProvider, token).ConfigureAwait(false);
+
+            state.NextCleanup = clock.GetUtcNow() + options.CleanupInterval;
+        }
+
+        state.Failures = 0;
+
+        return delay;
+    }
+
+    private async Task<bool> WaitAsync(TimeSpan delay, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(delay, clock, token).ConfigureAwait(false);
+
+            return true;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return false;
         }
     }
 
@@ -99,31 +119,41 @@ public sealed class OutboxWorker(
     private static ValueTask<OutboxDispatchResult> DispatchAsync(IServiceProvider provider, bool single, bool retriesFirst, CancellationToken token)
     {
         var dispatcher = provider.GetRequiredService<OutboxDispatcher>();
+
         return single ? dispatcher.DispatchSingleAsync(retriesFirst, token) : dispatcher.DispatchAsync(retriesFirst, token);
     }
 
     private async Task RunMaintenanceAsync(CancellationToken token)
     {
         var failures = 0;
+
         while (!token.IsCancellationRequested)
         {
             var delay = options.CleanupInterval;
+
             try
             {
                 var scope = scopes.CreateAsyncScope();
                 await using var disposal = scope.ConfigureAwait(false);
+
                 await CleanupAsync(scope.ServiceProvider, token).ConfigureAwait(false);
+
                 failures = 0;
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                break;
+            }
             catch (Exception exception)
             {
                 OutboxLog.CycleFailed(logger, exception);
+
                 failures = Math.Min(failures + 1, 30);
                 delay = Backoff(failures, options.InfrastructureBackoffMax);
             }
-            try { await Task.Delay(delay, clock, token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+
+            if (!await WaitAsync(delay, token).ConfigureAwait(false))
+                break;
         }
     }
 
@@ -131,6 +161,7 @@ public sealed class OutboxWorker(
     {
         var store = provider.GetRequiredService<IOutboxStore>();
         var batches = store is IOutboxExecutionStore { SupportsCleanupBatching: true } ? options.CleanupBatchesPerCycle : 1;
+
         for (var batch = 0; batch < batches; batch++)
         {
             token.ThrowIfCancellationRequested();
@@ -143,6 +174,7 @@ public sealed class OutboxWorker(
     private TimeSpan Backoff(int attempts, TimeSpan maximum)
     {
         var ceiling = Math.Min(maximum.TotalMilliseconds, options.PollInterval.TotalMilliseconds * Math.Pow(2, Math.Min(attempts, 30)));
+
         return TimeSpan.FromMilliseconds(Math.Max(options.PollInterval.TotalMilliseconds, ceiling * (0.5 + Random.Shared.NextDouble() * 0.5)));
     }
 }

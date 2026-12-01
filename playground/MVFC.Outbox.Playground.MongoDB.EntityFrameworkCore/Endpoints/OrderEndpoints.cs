@@ -1,6 +1,7 @@
-using Microsoft.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 using MVFC.Outbox.Publishing;
+using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Endpoints;
 

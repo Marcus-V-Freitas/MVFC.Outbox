@@ -1,3 +1,4 @@
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Messages;
 using Microsoft.EntityFrameworkCore;
 

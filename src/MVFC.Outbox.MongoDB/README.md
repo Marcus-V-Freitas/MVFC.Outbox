@@ -26,11 +26,12 @@ The examples use the application's services and variables: `services`, `configur
 Resolve `IMongoClient`, `IOutboxPublisher` and `MongoOutboxSession` from the **same dependency injection (DI) scope**.
 
 ```csharp
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.Publishing;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
-using MVFC.Outbox.DependencyInjection;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.Publishing;
 
 services.AddOutbox(configuration, outbox => outbox.ProducerOnly()
     .MapAggregate<Order, Guid>(order => order.Id, "order")
@@ -86,6 +87,7 @@ When `AddOutbox(...UseMongoDB...)` is registered, resolve `IOutboxSchemaInitiali
 
 ```csharp
 using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.Extensions;
 using MVFC.Outbox.Persistence;
 
 services.AddMongoDBOutboxSchema(mongo =>

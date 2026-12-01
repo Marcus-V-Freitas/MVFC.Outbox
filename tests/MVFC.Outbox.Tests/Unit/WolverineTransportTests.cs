@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Wolverine;
 using NSubstitute;

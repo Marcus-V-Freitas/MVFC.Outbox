@@ -1,10 +1,11 @@
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.MongoDB.Extensions;
 using MVFC.Outbox.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
 
-namespace MVFC.Outbox.MongoDB;
+namespace MVFC.Outbox.MongoDB.Extensions;
 
 public static class MongoOutboxExtensions
 {
@@ -12,7 +13,9 @@ public static class MongoOutboxExtensions
     public static IServiceCollection AddMongoDBOutboxSchema(this IServiceCollection services, Action<MongoOutboxOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
+
         OutboxBuilder builder = new(services, new(), new());
+
         builder.UseMongoDB(configure);
 
         return services;
@@ -21,6 +24,7 @@ public static class MongoOutboxExtensions
     public static OutboxBuilder UseMongoDB(this OutboxBuilder builder, Action<MongoOutboxOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);
+
         MongoOutboxOptions options = new();
 
         configure(options);

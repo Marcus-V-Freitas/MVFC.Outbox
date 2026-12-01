@@ -1,17 +1,18 @@
+using FluentAssertions;
 using MVFC.Outbox.Configuration;
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
+using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
+using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.GcpPubSub;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.Tests.Support;
 using NSubstitute;
 using Xunit;
 

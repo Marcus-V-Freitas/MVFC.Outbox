@@ -1,12 +1,14 @@
 using MVFC.Outbox.Diagnostics;
-using OpenTelemetry;
-using OpenTelemetry.Resources;
-using Microsoft.EntityFrameworkCore;
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Playground.PostgreSql.Models;
 using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
+using Microsoft.EntityFrameworkCore;
+using OpenTelemetry;
+using OpenTelemetry.Resources;
 
 namespace MVFC.Outbox.Playground.PostgreSql.Extensions;
 

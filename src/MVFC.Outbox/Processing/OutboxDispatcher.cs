@@ -1,25 +1,27 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Diagnostics;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
+using MVFC.Outbox.Processing.Dispatching;
+using MVFC.Outbox.Processing.Execution;
 using MVFC.Outbox.Transport;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace MVFC.Outbox.Processing;
 
 public sealed class OutboxDispatcher
 {
-    private readonly IOutboxStore store;
-    private readonly OutboxOptions options;
-    private readonly TimeProvider clock;
-    private readonly RetryDelay retryDelay;
-    private readonly ILogger<OutboxDispatcher> logger;
-    private readonly OutboxMessageProcessor processor;
-    private readonly IServiceScopeFactory? scopes;
+    private readonly IOutboxStore _store;
+    private readonly OutboxOptions _options;
+    private readonly TimeProvider _clock;
+    private readonly RetryDelay _retryDelay;
+    private readonly ILogger<OutboxDispatcher> _logger;
+    private readonly OutboxMessageProcessor _processor;
+    private readonly IServiceScopeFactory? _scopes;
 
     public OutboxDispatcher(
         IOutboxStore store, IOutboxTransport transport, OutboxOptions options,
@@ -33,35 +35,40 @@ public sealed class OutboxDispatcher
         TimeProvider clock, RetryDelay retryDelay, ILogger<OutboxDispatcher> logger,
         OutboxHandlerRegistry? handlers, IServiceScopeFactory? scopes = null)
     {
-        this.store = store;
-        this.options = options;
-        this.clock = clock;
-        this.retryDelay = retryDelay;
-        this.logger = logger;
-        this.scopes = scopes;
-        processor = new(options, clock, logger, transport, handlers, scopes, store.GetType().Name);
+        _store = store;
+        _options = options;
+        _clock = clock;
+        _retryDelay = retryDelay;
+        _logger = logger;
+        _scopes = scopes;
+
+        OutboxDelivery delivery = new(options, transport, handlers, scopes, logger);
+
+        _processor = new(options, clock, logger, delivery, store.GetType().Name);
     }
 
     public async ValueTask<OutboxDispatchResult> DispatchAsync(bool retriesFirst = false, CancellationToken cancellationToken = default)
     {
         using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.dispatch");
 
-        if (scopes is not null && store is IOutboxExecutionStore)
-            return await DispatchAvailableAsync(retriesFirst, options.MaxDegreeOfParallelism ?? options.BatchSize, options.BatchSize, cancellationToken).ConfigureAwait(false);
+        if (_scopes is not null && _store is IOutboxExecutionStore)
+            return await DispatchAvailableAsync(new(retriesFirst, _options.MaxDegreeOfParallelism ?? _options.BatchSize, _options.BatchSize), cancellationToken).ConfigureAwait(false);
 
         var total = new OutboxDispatchResult(0, 0, 0, 0);
-        var parallelism = options.MaxDegreeOfParallelism ?? options.BatchSize;
+        var parallelism = _options.MaxDegreeOfParallelism ?? _options.BatchSize;
 
-        while (total.Claimed < options.BatchSize)
+        while (total.Claimed < _options.BatchSize)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var count = Math.Min(parallelism, options.BatchSize - total.Claimed);
+
+            var count = Math.Min(parallelism, _options.BatchSize - total.Claimed);
             var messages = await ClaimAsync(count, retriesFirst, cancellationToken).ConfigureAwait(false);
 
             if (messages.Count == 0)
                 break;
 
             var window = await ProcessWindowAsync(messages, cancellationToken).ConfigureAwait(false);
+
             total = new(total.Claimed + window.Claimed, total.Published + window.Published, total.Failed + window.Failed, total.LostLeases + window.LostLeases);
 
             if (messages.Count < count)
@@ -72,68 +79,84 @@ public sealed class OutboxDispatcher
     }
 
     internal ValueTask<OutboxDispatchResult> DispatchSingleAsync(bool retriesFirst, CancellationToken token) =>
-        DispatchAvailableAsync(retriesFirst, 1, 1, token);
+        DispatchAvailableAsync(new(retriesFirst, 1, 1), token);
 
-    private async ValueTask<OutboxDispatchResult> DispatchAvailableAsync(bool retriesFirst, int limit, int batchSize, CancellationToken token)
+    private async ValueTask<OutboxDispatchResult> DispatchAvailableAsync(DispatchRequest request, CancellationToken token)
     {
-        List<Task<OutboxDispatchResult>> active = [];
-        var claimed = 0;
-        var exhausted = false;
-        Exception? reservationFailure = null;
-        OutboxDispatchResult total = new(0, 0, 0, 0);
-        OutboxExecution execution = new(scopes!, options, clock, retryDelay, logger, processor);
+        DispatchCycle cycle = new(request);
+        OutboxExecution execution = new(_scopes!, _options, _clock, _retryDelay, _logger, _processor);
 
-        while (active.Count > 0 || (!exhausted && claimed < batchSize && !token.IsCancellationRequested))
+        while (cycle.Active.Count > 0 || (!cycle.Exhausted && cycle.Claimed < request.BatchSize && !token.IsCancellationRequested))
         {
-            if (!exhausted && !token.IsCancellationRequested && claimed < batchSize && active.Count < limit)
-            {
-                var capacity = Math.Min(limit - active.Count, batchSize - claimed);
-                try
-                {
-                    var messages = await ClaimAvailableAsync(capacity, retriesFirst, token).ConfigureAwait(false);
-                    claimed += messages.Count;
-                    exhausted = messages.Count < capacity;
-                    foreach (var message in messages)
-                        active.Add(execution.RunAsync(message, token));
-                }
-                catch (Exception exception)
-                {
-                    reservationFailure = exception;
-                    exhausted = true;
-                }
-            }
+            if (!cycle.Exhausted && !token.IsCancellationRequested && cycle.Claimed < request.BatchSize && cycle.Active.Count < request.Parallelism)
+                await AdmitAsync(cycle, execution, token).ConfigureAwait(false);
 
-            if (active.Count == 0)
+            if (cycle.Active.Count == 0)
                 break;
 
-            var finished = await Task.WhenAny(active).ConfigureAwait(false);
-            active.Remove(finished);
-            var result = await finished.ConfigureAwait(false);
+            var result = await TakeCompletedAsync(cycle).ConfigureAwait(false);
 
-            total = new(total.Claimed + result.Claimed, total.Published + result.Published, total.Failed + result.Failed, total.LostLeases + result.LostLeases);
+            cycle.Total = new(cycle.Total.Claimed + result.Claimed, cycle.Total.Published + result.Published,
+                cycle.Total.Failed + result.Failed, cycle.Total.LostLeases + result.LostLeases);
         }
 
-        if (reservationFailure is not null)
-            ExceptionDispatchInfo.Capture(reservationFailure).Throw();
+        if (cycle.ReservationFailure is not null)
+            ExceptionDispatchInfo.Capture(cycle.ReservationFailure).Throw();
 
         token.ThrowIfCancellationRequested();
 
-        return total;
+        return cycle.Total;
+    }
+
+    private async ValueTask AdmitAsync(DispatchCycle cycle, OutboxExecution execution, CancellationToken token)
+    {
+        var capacity = Math.Min(cycle.Request.Parallelism - cycle.Active.Count, cycle.Request.BatchSize - cycle.Claimed);
+
+        try
+        {
+            var messages = await ClaimAvailableAsync(capacity, cycle.Request.RetriesFirst, token).ConfigureAwait(false);
+
+            cycle.Claimed += messages.Count;
+            cycle.Exhausted = messages.Count < capacity;
+
+            foreach (var message in messages)
+                cycle.Active.Add(execution.RunAsync(message, token));
+        }
+        catch (Exception exception)
+        {
+            cycle.ReservationFailure = exception;
+            cycle.Exhausted = true;
+        }
+    }
+
+    private static async Task<OutboxDispatchResult> TakeCompletedAsync(DispatchCycle cycle)
+    {
+        var finished = await Task.WhenAny(cycle.Active).ConfigureAwait(false);
+
+        cycle.Active.Remove(finished);
+
+        return await finished.ConfigureAwait(false);
     }
 
     private async ValueTask<IReadOnlyList<OutboxMessage>> ClaimAvailableAsync(int count, bool retriesFirst, CancellationToken token)
     {
         var started = Stopwatch.GetTimestamp();
         IReadOnlyList<OutboxMessage> messages;
+
         try
         {
-            var claimScope = scopes!.CreateAsyncScope();
+            var claimScope = _scopes!.CreateAsyncScope();
             await using var disposal = claimScope.ConfigureAwait(false);
             var claimStore = claimScope.ServiceProvider.GetRequiredService<IOutboxStore>();
-            messages = await claimStore.ClaimAsync(clock.GetUtcNow().UtcDateTime - options.ClockSkewTolerance,
-                options.LeaseDuration, count, retriesFirst, token).ConfigureAwait(false);
+
+            messages = await claimStore.ClaimAsync(_clock.GetUtcNow().UtcDateTime - _options.ClockSkewTolerance,
+                _options.LeaseDuration, count, retriesFirst, token).ConfigureAwait(false);
         }
-        finally { RecordStoreDuration(started, "claim"); }
+        finally
+        {
+            RecordStoreDuration(started, "claim");
+        }
+
         return messages;
     }
 
@@ -143,7 +166,7 @@ public sealed class OutboxDispatcher
 
         try
         {
-            return await store.ClaimAsync(clock.GetUtcNow().UtcDateTime, options.LeaseDuration, count, retriesFirst, token).ConfigureAwait(false);
+            return await _store.ClaimAsync(_clock.GetUtcNow().UtcDateTime, _options.LeaseDuration, count, retriesFirst, token).ConfigureAwait(false);
         }
         finally
         {
@@ -157,14 +180,16 @@ public sealed class OutboxDispatcher
         var failed = 0;
         var lost = 0;
         Exception? confirmationFailure = null;
-        var operations = messages.Select(message => processor.ProcessAsync(message, token)).ToArray();
+        var operations = messages.Select(message => _processor.ProcessAsync(message, token)).ToArray();
 
         try
         {
             await foreach (var operation in Task.WhenEach(operations).ConfigureAwait(false))
             {
                 var result = await operation.ConfigureAwait(false);
+
                 token.ThrowIfCancellationRequested();
+
                 try
                 {
                     if (!await ConfirmAsync(result, token).ConfigureAwait(false))
@@ -183,7 +208,8 @@ public sealed class OutboxDispatcher
                 catch (Exception exception) when (!token.IsCancellationRequested)
                 {
                     confirmationFailure ??= exception;
-                    OutboxLog.ConfirmationFailed(logger, result.Message.Id, exception);
+
+                    OutboxLog.ConfirmationFailed(_logger, result.Message.Id, exception);
                 }
             }
         }
@@ -201,22 +227,22 @@ public sealed class OutboxDispatcher
     private async ValueTask<bool> ConfirmAsync(OutboxProcessingResult result, CancellationToken token)
     {
         using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.confirm");
-        using CancellationTokenSource timeout = new(options.ConfirmationTimeout, clock);
+        using CancellationTokenSource timeout = new(_options.ConfirmationTimeout, _clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
 
         var started = Stopwatch.GetTimestamp();
-        var now = clock.GetUtcNow().UtcDateTime;
+        var now = _clock.GetUtcNow().UtcDateTime;
         var message = result.Message;
         var attempt = message.Attempts + 1;
-        var terminal = result.Terminal || attempt >= options.MaximumAttempts;
+        var terminal = result.Terminal || attempt >= _options.MaximumAttempts;
 
         try
         {
             var saved = result.ErrorCode is null
-                ? await store.CompleteAsync(message.Id, message.LeaseToken!.Value, now, now + options.ProcessedRetention, linked.Token).ConfigureAwait(false)
-                : await store.FailAsync(message.Id, message.LeaseToken!.Value, now, now + retryDelay.ForAttempt(attempt), result.ErrorCode, terminal, linked.Token).ConfigureAwait(false);
+                ? await _store.CompleteAsync(message.Id, message.LeaseToken!.Value, now, now + _options.ProcessedRetention, linked.Token).ConfigureAwait(false)
+                : await _store.FailAsync(message.Id, message.LeaseToken!.Value, now, now + _retryDelay.ForAttempt(attempt), result.ErrorCode, terminal, linked.Token).ConfigureAwait(false);
 
-            OutboxTelemetry.RecordConfirmation(saved, result.ErrorCode is null, terminal, store.GetType().Name, message.DestinationKind.ToString());
+            OutboxTelemetry.RecordConfirmation(saved, result.ErrorCode is null, terminal, _store.GetType().Name, message.DestinationKind.ToString());
 
             return saved;
         }
@@ -228,5 +254,5 @@ public sealed class OutboxDispatcher
 
     private void RecordStoreDuration(long started, string operation) =>
         OutboxTelemetry.StoreDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds,
-            new KeyValuePair<string, object?>("provider", store.GetType().Name), new("operation", operation));
+            new KeyValuePair<string, object?>("provider", _store.GetType().Name), new("operation", operation));
 }

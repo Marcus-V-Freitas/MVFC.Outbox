@@ -1,10 +1,11 @@
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.Persistence;
+using MVFC.Outbox.PostgreSql.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using MVFC.Outbox.EntityFrameworkCore;
 
-namespace MVFC.Outbox.PostgreSql;
+namespace MVFC.Outbox.PostgreSql.Extensions;
 
 public static class PostgreSqlOutboxExtensions
 {
@@ -12,7 +13,9 @@ public static class PostgreSqlOutboxExtensions
     public static IServiceCollection AddPostgreSqlOutboxSchema(this IServiceCollection services, string connectionString)
     {
         ArgumentNullException.ThrowIfNull(services);
+
         OutboxBuilder builder = new(services, new(), new());
+
         builder.UsePostgreSql(connectionString);
 
         return services;

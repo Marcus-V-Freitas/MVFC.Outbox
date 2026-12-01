@@ -1,6 +1,6 @@
-using MVFC.Outbox.Playground.Subscriber.Models;
 using System.Collections.Concurrent;
 using System.Text;
+using MVFC.Outbox.Playground.Subscriber.Models;
 
 namespace MVFC.Outbox.Playground.Subscriber.Endpoints;
 

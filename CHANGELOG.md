@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-11-30
+
+### Compatibility
+
+- Extension classes now use namespaces matching their `Extensions` folders. Import `MVFC.Outbox.Extensions` for `AddOutbox`, `For` and `ForEach`, and `<package>.Extensions` for provider and EF Core model extensions. Consuming applications must update imports and recompile; previously compiled callers reference the old public type names.
+- Persisted messages, store contracts, public constructor signatures, configuration defaults, execution policies, schema, TTL and retention remain unchanged.
+
+### Changed
+
+- Split publication preparation, message mapping, dispatch admission, task completion and worker cycles into smaller methods, using internal context objects to reduce parameter lists.
+- Separate message delivery, lease renewal and result confirmation into internal execution components, preserving cancellation, retry, lease ownership and scope-disposal behavior.
+- Move EF Core properties and indexes, MongoDB BSON and index definitions, handler contexts and Wolverine envelopes into dedicated mapping classes.
+- Extract all eight nested types into separate files: dispatch state and requests, worker state, confirmation context, prepared entities and test models/interceptor. Group internal processing components under `Dispatching`, `Execution` and `Workers`, with namespaces matching their folders.
+- Separate configuration validation, dependency registration and Pub/Sub transport setup; organize extension classes in per-package folders.
+- Standardize explicit private readonly fields with the `_` prefix, separate method stages with blank lines and expand inline control-flow blocks.
+- Update application, playground, benchmark and test imports, plus English and Portuguese README examples and namespace tables.
+
+### Validation
+
+- `dotnet cake`: 409 tests passed on .NET 11, with no failures or skipped tests and 100% line and branch coverage in all eight library packages. The solution build passed for .NET 10 and .NET 11.
+- An isolated .NET 10 test host passed 199 existing tests, including publication, dispatch, execution, handlers, configuration, transport and EF Core concurrency cases, without changing repository test targets or dependencies.
+
 ## [2.0.1] - 2026-11-30
 
 ### Fixed
@@ -101,6 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[3.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v3.0.0
 [2.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.1
 [2.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.0
 [1.1.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v1.1.1

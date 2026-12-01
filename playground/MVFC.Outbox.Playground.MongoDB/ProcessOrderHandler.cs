@@ -1,7 +1,7 @@
-using MongoDB.Driver;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.Playground.MongoDB.Models;
+using MongoDB.Driver;
 
 namespace MVFC.Outbox.Playground.MongoDB;
 

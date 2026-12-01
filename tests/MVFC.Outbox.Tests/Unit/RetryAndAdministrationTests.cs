@@ -1,6 +1,7 @@
+using FluentAssertions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
-using FluentAssertions;
 using MVFC.Outbox.Tests.Support;
 using NSubstitute;
 using Xunit;

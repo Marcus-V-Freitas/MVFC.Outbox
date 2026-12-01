@@ -93,19 +93,37 @@ public sealed class OutboxOptions
     /// <summary>Validates routing, positive limits and the lease margin required by publication and handler timeouts.</summary>
     public void Validate()
     {
+        ValidateRouting();
+        ValidateLimits();
+        ValidateDurations();
+
+        if (BacklogSamplingInterval is { } sampling && sampling <= TimeSpan.Zero)
+            throw new InvalidOperationException("BacklogSamplingInterval must be positive when configured.");
+
+        ValidateExecution();
+    }
+
+    private void ValidateRouting()
+    {
         if (!Enum.IsDefined(Mode) || (Topics.Count == 0 && HandlerRoutes.Count == 0) ||
             Topics.Any(x => x.Key == Guid.Empty || string.IsNullOrWhiteSpace(x.Value)) ||
             HandlerRoutes.Any(x => x.Key == Guid.Empty || string.IsNullOrWhiteSpace(x.Value)))
         {
             throw new InvalidOperationException("Configure a valid mode and at least one topic or handler route.");
         }
+    }
 
+    private void ValidateLimits()
+    {
         if (BatchSize <= 0 || MaximumEnqueueBatchSize <= 0 || MaximumPayloadBytes <= 0 ||
             MaximumAttempts <= 0 || FreshBatchesBeforeRetry <= 0 || CleanupBatchSize <= 0 || MaxDegreeOfParallelism is <= 0 || ConfirmationRetryAttempts <= 0 || CleanupBatchesPerCycle <= 0)
         {
             throw new InvalidOperationException("Batch, payload and attempt limits must be positive.");
         }
+    }
 
+    private void ValidateDurations()
+    {
         if (PollInterval <= TimeSpan.Zero || PublishTimeout <= TimeSpan.Zero ||
             ConfirmationTimeout <= TimeSpan.Zero || LeaseDuration <= ConfirmationTimeout || (!EnableLeaseRenewal && LeaseDuration - PublishTimeout <= ConfirmationTimeout) || InitialRetryDelay <= TimeSpan.Zero ||
             MaximumRetryDelay < InitialRetryDelay || ProcessedRetention <= TimeSpan.Zero ||
@@ -113,11 +131,6 @@ public sealed class OutboxOptions
         {
             throw new InvalidOperationException("Durations must be positive and the lease must exceed the publication timeout.");
         }
-
-        if (BacklogSamplingInterval is { } sampling && sampling <= TimeSpan.Zero)
-            throw new InvalidOperationException("BacklogSamplingInterval must be positive when configured.");
-
-        ValidateExecution();
     }
 
     private void ValidateExecution()

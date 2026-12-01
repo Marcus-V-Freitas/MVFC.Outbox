@@ -1,14 +1,16 @@
 using MVFC.Outbox.Diagnostics;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
+using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.Persistence;
+using MVFC.Outbox.Playground.MongoDB.Models;
+using MongoDB.Driver;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using MongoDB.Driver;
-using MVFC.Outbox.DependencyInjection;
-using MVFC.Outbox.GcpPubSub;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.Persistence;
-using MVFC.Outbox.Playground.MongoDB.Models;
 
 namespace MVFC.Outbox.Playground.MongoDB.Extensions;
 

@@ -1,19 +1,23 @@
-using MVFC.Outbox.DependencyInjection;
+using FluentAssertions;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.MySql;
+using MVFC.Outbox.MySql.Extensions;
 using MVFC.Outbox.Persistence;
+using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
 using MVFC.Outbox.Publishing;
+using MVFC.Outbox.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using MVFC.Outbox.Tests.Support;
 using Xunit;
-using FluentAssertions;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.PostgreSql;
-using MVFC.Outbox.MySql;
 
 namespace MVFC.Outbox.Tests.Integration;
 

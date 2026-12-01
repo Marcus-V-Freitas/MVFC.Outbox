@@ -1,9 +1,9 @@
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Tests.Support;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Integration;

@@ -1,14 +1,19 @@
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.DependencyInjection;
 using FluentAssertions;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
+using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.MySql;
+using MVFC.Outbox.MySql.Extensions;
+using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
+using MVFC.Outbox.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MVFC.Outbox.GcpPubSub;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.PostgreSql;
-using MVFC.Outbox.MySql;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore;
-using MVFC.Outbox.Tests.Support;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Unit;

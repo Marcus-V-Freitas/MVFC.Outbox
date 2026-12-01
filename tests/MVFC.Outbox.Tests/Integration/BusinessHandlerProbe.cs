@@ -1,5 +1,5 @@
-using MVFC.Outbox.Handlers;
 using System.Collections.Concurrent;
+using MVFC.Outbox.Handlers;
 
 namespace MVFC.Outbox.Tests.Integration;
 

@@ -1,10 +1,12 @@
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
-using MVFC.Outbox.EntityFrameworkCore;
 
-namespace MVFC.Outbox.MongoDB.EntityFrameworkCore;
+namespace MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
 
 public static class MongoEntityFrameworkOutboxExtensions
 {
@@ -12,8 +14,11 @@ public static class MongoEntityFrameworkOutboxExtensions
     public static IServiceCollection AddMongoDBEntityFrameworkOutboxSchema(this IServiceCollection services, Action<MongoOutboxOptions> configure)
     {
         ArgumentNullException.ThrowIfNull(services);
+
         OutboxBuilder builder = new(services, new(), new());
+
         builder.UseMongoDBEntityFramework(configure);
+
         return services;
     }
 
@@ -27,6 +32,7 @@ public static class MongoEntityFrameworkOutboxExtensions
         ArgumentNullException.ThrowIfNull(configure);
 
         MongoOutboxOptions options = new();
+
         configure(options);
 
         MongoOutboxExtensions.AddMongoOutboxServices(builder, options);

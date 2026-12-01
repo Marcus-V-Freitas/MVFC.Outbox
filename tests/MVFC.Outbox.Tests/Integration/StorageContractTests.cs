@@ -1,12 +1,13 @@
+using FluentAssertions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
+using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Publishing;
-using FluentAssertions;
+using MVFC.Outbox.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.Tests.Support;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Integration;

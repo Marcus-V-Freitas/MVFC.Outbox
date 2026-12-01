@@ -1,10 +1,11 @@
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.MySql.Extensions;
 using MVFC.Outbox.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using MVFC.Outbox.EntityFrameworkCore;
 
-namespace MVFC.Outbox.MySql;
+namespace MVFC.Outbox.MySql.Extensions;
 
 public static class MySqlOutboxExtensions
 {
@@ -12,7 +13,9 @@ public static class MySqlOutboxExtensions
     public static IServiceCollection AddMySqlOutboxSchema(this IServiceCollection services, string connectionString)
     {
         ArgumentNullException.ThrowIfNull(services);
+
         OutboxBuilder builder = new(services, new(), new());
+
         builder.UseMySql(connectionString);
 
         return services;

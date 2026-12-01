@@ -12,7 +12,7 @@ namespace MVFC.Outbox.GcpPubSub;
 public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOutboxOptions options)
     : IWolverineOutboxSender
 {
-    private readonly Lock clientLock = new();
+    private readonly Lock _clientLock = new();
     private Task<PublisherServiceApiClient>? clientTask;
 
     public async ValueTask SendAsync(Envelope envelope, ISender defaultSender, string? projectId, CancellationToken cancellationToken)
@@ -24,6 +24,7 @@ public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOu
         if (projectId is null)
         {
             await defaultSender.SendAsync(envelope).ConfigureAwait(false);
+
             return;
         }
 
@@ -40,6 +41,7 @@ public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOu
         };
 
         InlinePubsubSender sender = new(endpoint, runtime, clients);
+
         cancellationToken.ThrowIfCancellationRequested();
         await sender.SendAsync(envelope).ConfigureAwait(false);
     }
@@ -48,7 +50,7 @@ public sealed class GcpPubSubOutboxSender(IWolverineRuntime runtime, GcpPubSubOu
     {
         Task<PublisherServiceApiClient> pending;
 
-        lock (clientLock)
+        lock (_clientLock)
         {
             if (clientTask?.IsFaulted != false)
             {

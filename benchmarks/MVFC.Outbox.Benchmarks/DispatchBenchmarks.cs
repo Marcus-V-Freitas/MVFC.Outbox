@@ -1,7 +1,7 @@
 using BenchmarkDotNet.Attributes;
-using Microsoft.Extensions.Logging.Abstractions;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Processing;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MVFC.Outbox.Benchmarks;
 

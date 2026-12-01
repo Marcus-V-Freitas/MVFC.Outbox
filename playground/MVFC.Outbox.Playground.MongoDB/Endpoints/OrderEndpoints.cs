@@ -1,7 +1,8 @@
-using MongoDB.Driver;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.MongoDB;
 using MVFC.Outbox.Playground.MongoDB.Models;
 using MVFC.Outbox.Publishing;
+using MongoDB.Driver;
 
 namespace MVFC.Outbox.Playground.MongoDB.Endpoints;
 

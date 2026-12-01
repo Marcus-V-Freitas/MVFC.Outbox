@@ -26,12 +26,14 @@ Os exemplos usam os serviços e as variáveis da aplicação: `services`, `confi
 Resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
-using MVFC.Outbox.DependencyInjection;
 using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Publishing;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.MySql;
+using MVFC.Outbox.MySql.Extensions;
+using MVFC.Outbox.Publishing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 services.AddDbContext<ApplicationDbContext>(db => db.UseMySQL(connection));
 services.AddOutbox(configuration, outbox => outbox.ProducerOnly()
@@ -75,6 +77,7 @@ Para inicializar o schema em uma etapa separada de deploy, sem configurar tópic
 
 ```csharp
 using MVFC.Outbox.MySql;
+using MVFC.Outbox.MySql.Extensions;
 using MVFC.Outbox.Persistence;
 
 services.AddMySqlOutboxSchema(connection);

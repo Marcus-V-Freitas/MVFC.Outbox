@@ -1,13 +1,14 @@
 using System.Threading.Channels;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Logging;
 using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
 
@@ -15,14 +16,14 @@ namespace MVFC.Outbox.Tests.Unit;
 
 public sealed class OutboxReliabilityTests
 {
-    private readonly IOutboxStore store = Substitute.For<IOutboxStore>();
-    private readonly IOutboxTransport transport = Substitute.For<IOutboxTransport>();
-    private readonly OutboxOptions options = TestData.Options();
-    private readonly FixedTimeProvider clock = new();
+    private readonly IOutboxStore _store = Substitute.For<IOutboxStore>();
+    private readonly IOutboxTransport _transport = Substitute.For<IOutboxTransport>();
+    private readonly OutboxOptions _options = TestData.Options();
+    private readonly FixedTimeProvider _clock = new();
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private OutboxDispatcher Create() => new(store, transport, options, clock,
-        new(options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
+    private OutboxDispatcher Create() => new(_store, _transport, _options, _clock,
+        new(_options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
 
     private void ArrangeMessages(params OutboxMessage[] messages)
     {
@@ -30,12 +31,12 @@ public sealed class OutboxReliabilityTests
         foreach (var message in messages)
         {
             message.LeaseToken = Guid.NewGuid();
-            message.LeaseUntilUtc = clock.Now.UtcDateTime + options.LeaseDuration;
+            message.LeaseUntilUtc = _clock.Now.UtcDateTime + _options.LeaseDuration;
         }
-        store.ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>())
+        _store.ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>())
             .Returns(call => ValueTask.FromResult<IReadOnlyList<OutboxMessage>>(
                 Enumerable.Range(0, Math.Min(call.ArgAt<int>(2), pending.Count)).Select(_ => pending.Dequeue()).ToArray()));
-        store.CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(true);
+        _store.CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>()).Returns(true);
     }
 
     [Theory]
@@ -49,15 +50,15 @@ public sealed class OutboxReliabilityTests
         ArrangeMessages(slow, fast);
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        transport.PublishAsync(slow, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
-        transport.PublishAsync(fast, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        _transport.PublishAsync(slow, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
+        _transport.PublishAsync(fast, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ =>
         {
             if (!cancelledDuringConfirmation)
                 stopping.Cancel();
 
             return ValueTask.CompletedTask;
         });
-        store.CompleteAsync(fast.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+        _store.CompleteAsync(fast.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 stopping.Cancel();
@@ -75,10 +76,10 @@ public sealed class OutboxReliabilityTests
         await act.Should().ThrowAsync<OperationCanceledException>();
         hostWasCancelled.Should().BeTrue();
         wasWaitingForStartedWork.Should().BeTrue();
-        await transport.Received(2).PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await store.DidNotReceive().FailAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(),
+        await _transport.Received(2).PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.DidNotReceive().FailAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(),
             Arg.Any<DateTime>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
-        await store.Received(1).ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>());
+        await _store.Received(1).ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -88,7 +89,7 @@ public sealed class OutboxReliabilityTests
         var message = TestData.Message();
         message.LeaseToken = Guid.NewGuid();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        store.ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>())
+        _store.ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(), Arg.Any<int>(), false, Arg.Any<CancellationToken>())
             .Returns(_ =>
             {
                 stopping.Cancel();
@@ -100,8 +101,8 @@ public sealed class OutboxReliabilityTests
 
         // Assert
         await act.Should().ThrowAsync<OperationCanceledException>();
-        await transport.DidNotReceive().PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await store.DidNotReceive().CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        await _transport.DidNotReceive().PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.DidNotReceive().CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -110,8 +111,8 @@ public sealed class OutboxReliabilityTests
     public async Task Should_process_a_full_batch_without_exceeding_the_independent_limit(int parallelism)
     {
         // Arrange
-        options.BatchSize = 100;
-        options.MaxDegreeOfParallelism = parallelism;
+        _options.BatchSize = 100;
+        _options.MaxDegreeOfParallelism = parallelism;
         ArrangeMessages(Enumerable.Range(0, 100).Select(_ => TestData.Message()).ToArray());
         var starts = Channel.CreateUnbounded<TaskCompletionSource>();
         var active = 0;
@@ -125,7 +126,7 @@ public sealed class OutboxReliabilityTests
                 await finish.Task;
                 Interlocked.Decrement(ref active);
         }
-        transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+        _transport.PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask(ExecuteAsync()));
 
         // Act
@@ -138,7 +139,7 @@ public sealed class OutboxReliabilityTests
         maximum.Should().Be(parallelism);
         active.Should().Be(0);
         result.Should().Be(new OutboxDispatchResult(100, 100, 0, 0));
-        await store.DidNotReceive().ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(),
+        await _store.DidNotReceive().ClaimAsync(Arg.Any<DateTime>(), Arg.Any<TimeSpan>(),
             Arg.Is<int>(count => count > parallelism), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
@@ -151,8 +152,8 @@ public sealed class OutboxReliabilityTests
         ArrangeMessages(fast, slow);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource confirmed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        transport.PublishAsync(slow, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
-        store.CompleteAsync(fast.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+        _transport.PublishAsync(slow, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
+        _store.CompleteAsync(fast.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(_ => { confirmed.SetResult(); return true; });
 
         // Act
@@ -174,7 +175,7 @@ public sealed class OutboxReliabilityTests
         var first = TestData.Message();
         var second = TestData.Message();
         ArrangeMessages(first, second);
-        store.CompleteAsync(first.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+        _store.CompleteAsync(first.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(_ => ValueTask.FromException<bool>(new IOException("confirmation unavailable")));
 
         // Act
@@ -182,25 +183,25 @@ public sealed class OutboxReliabilityTests
 
         // Assert
         await act.Should().ThrowAsync<IOException>();
-        await transport.Received(1).PublishAsync(first, Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await transport.Received(1).PublishAsync(second, Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await store.Received(1).CompleteAsync(second.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        await _transport.Received(1).PublishAsync(first, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _transport.Received(1).PublishAsync(second, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.Received(1).CompleteAsync(second.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task Should_await_actual_termination_when_an_operation_ignores_cancellation()
     {
         // Arrange
-        options.MaxDegreeOfParallelism = 1;
+        _options.MaxDegreeOfParallelism = 1;
         ManualTimeProvider time = new();
         var message = TestData.Message();
         ArrangeMessages(message);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        transport.PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
-        store.FailAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
+        _transport.PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new ValueTask(release.Task));
+        _store.FailAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
             nameof(TaskCanceledException), false, Arg.Any<CancellationToken>()).Returns(true);
-        OutboxDispatcher dispatcher = new(store, transport, options, time,
-            new(options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
+        OutboxDispatcher dispatcher = new(_store, _transport, _options, time,
+            new(_options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
 
         // Act
         var dispatch = dispatcher.DispatchAsync(cancellationToken: Token).AsTask();
@@ -212,8 +213,8 @@ public sealed class OutboxReliabilityTests
         // Assert
         result.Processed.Should().Be(1);
         endedBeforeOperation.Should().BeFalse();
-        await transport.Received(1).PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await store.Received(1).CompleteAsync(message.Id, message.LeaseToken!.Value, Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+        await _transport.Received(1).PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.Received(1).CompleteAsync(message.Id, message.LeaseToken!.Value, Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Theory]
@@ -222,10 +223,10 @@ public sealed class OutboxReliabilityTests
     public void Should_reject_nonpositive_parallelism(int value)
     {
         // Arrange
-        options.MaxDegreeOfParallelism = value;
+        _options.MaxDegreeOfParallelism = value;
 
         // Act
-        var act = options.Validate;
+        var act = _options.Validate;
 
         // Assert
         act.Should().Throw<InvalidOperationException>();
@@ -237,10 +238,10 @@ public sealed class OutboxReliabilityTests
     public void Should_reject_nonpositive_backlog_sampling_intervals(int seconds)
     {
         // Arrange
-        options.BacklogSamplingInterval = TimeSpan.FromSeconds(seconds);
+        _options.BacklogSamplingInterval = TimeSpan.FromSeconds(seconds);
 
         // Act
-        var act = options.Validate;
+        var act = _options.Validate;
 
         // Assert
         act.Should().Throw<InvalidOperationException>().WithMessage("*BacklogSamplingInterval*");
@@ -252,15 +253,15 @@ public sealed class OutboxReliabilityTests
         // Arrange
         var message = TestData.Message();
         ArrangeMessages(message);
-        message.LeaseUntilUtc = clock.Now.UtcDateTime + options.ConfirmationTimeout;
+        message.LeaseUntilUtc = _clock.Now.UtcDateTime + _options.ConfirmationTimeout;
 
         // Act
         var result = await Create().DispatchAsync(cancellationToken: Token);
 
         // Assert
         result.LostLeases.Should().Be(1);
-        await transport.DidNotReceive().PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
-        await store.Received(1).FailAsync(message.Id, message.LeaseToken!.Value, Arg.Any<DateTime>(),
+        await _transport.DidNotReceive().PublishAsync(Arg.Any<OutboxMessage>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _store.Received(1).FailAsync(message.Id, message.LeaseToken!.Value, Arg.Any<DateTime>(),
             Arg.Any<DateTime>(), "LeaseBudgetExhausted", false, Arg.Any<CancellationToken>());
     }
 
@@ -271,13 +272,13 @@ public sealed class OutboxReliabilityTests
         ManualTimeProvider time = new();
         var message = TestData.Message();
         ArrangeMessages(message);
-        message.LeaseUntilUtc = time.Now.UtcDateTime + options.ConfirmationTimeout + TimeSpan.FromSeconds(3);
-        transport.PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>())
+        message.LeaseUntilUtc = time.Now.UtcDateTime + _options.ConfirmationTimeout + TimeSpan.FromSeconds(3);
+        _transport.PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
-        store.FailAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
+        _store.FailAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(),
             "ExecutionTimeout", false, Arg.Any<CancellationToken>()).Returns(true);
-        OutboxDispatcher dispatcher = new(store, transport, options, time,
-            new(options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
+        OutboxDispatcher dispatcher = new(_store, _transport, _options, time,
+            new(_options, new Random(123)), NullLogger<OutboxDispatcher>.Instance);
 
         // Act
         var dispatch = dispatcher.DispatchAsync(cancellationToken: Token).AsTask();
@@ -298,9 +299,9 @@ public sealed class OutboxReliabilityTests
         var logger = Substitute.For<ILogger<OutboxDispatcher>>();
         logger.IsEnabled(LogLevel.Error).Returns(true);
         IOException exception = new("confirmation unavailable");
-        store.CompleteAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+        _store.CompleteAsync(message.Id, Arg.Any<Guid>(), Arg.Any<DateTime>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(_ => ValueTask.FromException<bool>(exception));
-        OutboxDispatcher dispatcher = new(store, transport, options, clock, new(options, new Random(123)), logger);
+        OutboxDispatcher dispatcher = new(_store, _transport, _options, _clock, new(_options, new Random(123)), logger);
 
         // Act
         var act = async () => await dispatcher.DispatchAsync(cancellationToken: Token);
@@ -313,6 +314,6 @@ public sealed class OutboxReliabilityTests
         log[1].Should().Be(new EventId(1003, "ConfirmationFailed"));
         log[2]!.ToString().Should().Contain(message.Id.ToString()).And.Contain("duplicated");
         log[3].Should().BeSameAs(exception);
-        await transport.Received(1).PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _transport.Received(1).PublishAsync(message, Arg.Any<string>(), Arg.Any<CancellationToken>());
     }
 }

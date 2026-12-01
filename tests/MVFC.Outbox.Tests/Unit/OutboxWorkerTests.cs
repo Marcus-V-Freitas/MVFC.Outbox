@@ -1,17 +1,17 @@
+using FluentAssertions;
 using MVFC.Outbox.Configuration;
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
+using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Tests.Support;
 using NSubstitute;
 using Xunit;
 

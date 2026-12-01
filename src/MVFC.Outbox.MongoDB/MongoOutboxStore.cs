@@ -28,6 +28,7 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
     {
         var update = Builders<OutboxMessage>.Update.Set(x => x.LeaseUntilUtc, nowUtc + leaseDuration).Inc(x => x.Version, 1);
         var result = await _collection.UpdateOneAsync(Reserved(id, leaseToken, nowUtc), update, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         return result.ModifiedCount == 1;
     }
 
@@ -42,15 +43,19 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
                 throw new InvalidOperationException("The enlisted MongoDB transaction is no longer active.");
 
             await _collection.InsertManyAsync(enlisted, messages, cancellationToken: cancellationToken).ConfigureAwait(false);
+
             return OutboxWriteState.Staged;
         }
 
         using var session = await _client.StartSessionAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+
         await session.WithTransactionAsync(async (transaction, token) =>
         {
             await _collection.InsertManyAsync(transaction, messages, cancellationToken: token).ConfigureAwait(false);
+
             return true;
         }, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         return OutboxWriteState.Persisted;
     }
 
@@ -60,6 +65,7 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
         var filter = Builders<OutboxMessage>.Filter.Where(x => x.Status != OutboxStatus.Processed && !x.IsTerminal && x.NextAttemptAtUtc <= nowUtc && (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
         var sorts = Builders<OutboxMessage>.Sort;
         var sort = retriesFirst ? sorts.Descending(x => x.Status) : sorts.Ascending(x => x.Status);
+
         sort = sort.Descending(x => x.Priority).Ascending(x => x.QueuedAtUtc).Ascending(x => x.Id);
 
         List<OutboxMessage> result = [];
@@ -81,6 +87,7 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
 
             result.Add(claimed);
         }
+
         return result;
     }
 
@@ -137,6 +144,7 @@ public sealed class MongoOutboxStore : IOutboxStore, IOutboxBacklogReader, IOutb
         var count = await _collection.CountDocumentsAsync(filter, cancellationToken: cancellationToken).ConfigureAwait(false);
         var oldest = await _collection.Find(filter).SortBy(x => x.CreatedAtUtc).Limit(1)
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
         return new(count, oldest?.CreatedAtUtc);
     }
 

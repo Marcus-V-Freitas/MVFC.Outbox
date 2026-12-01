@@ -26,12 +26,14 @@ The examples use the application's services and variables: `services`, `configur
 Resolve `IOutboxPublisher` and `ApplicationDbContext` in the same dependency injection (DI) scope.
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
-using MVFC.Outbox.DependencyInjection;
 using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Publishing;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
+using MVFC.Outbox.Publishing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 services.AddDbContext<ApplicationDbContext>(db => db.UseNpgsql(connection));
 services.AddOutbox(configuration, outbox => outbox.ProducerOnly()
@@ -74,8 +76,9 @@ Create the database before initializing the Outbox schema. When `AddOutbox(...Us
 To initialize the schema in a separate deployment step, without configuring topics or starting a worker, use `AddPostgreSqlOutboxSchema`:
 
 ```csharp
-using MVFC.Outbox.PostgreSql;
 using MVFC.Outbox.Persistence;
+using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
 
 services.AddPostgreSqlOutboxSchema(connection);
 await using var scope = provider.CreateAsyncScope();

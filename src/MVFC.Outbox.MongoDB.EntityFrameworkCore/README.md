@@ -26,14 +26,17 @@ The examples use the application's services and variables: `services`, `configur
 Use matching values for `ConnectionString`, `DatabaseName` and `CollectionName` in `UseMongoDB` and `UseMongoDBEntityFramework`.
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.Publishing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MongoDB.EntityFrameworkCore.Extensions;
 using MongoDB.EntityFrameworkCore.Metadata;
-using MVFC.Outbox.DependencyInjection;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore;
-using MVFC.Outbox.Publishing;
 
 services.AddDbContext<ApplicationDbContext>(db => db.UseMongoDB(connection, "orders"));
 services.AddOutbox(configuration, outbox => outbox.ProducerOnly()
@@ -80,6 +83,7 @@ When `AddOutbox(...UseMongoDBEntityFramework...)` is registered, resolve `IOutbo
 
 ```csharp
 using MVFC.Outbox.MongoDB.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Persistence;
 
 services.AddMongoDBEntityFrameworkOutboxSchema(mongo =>

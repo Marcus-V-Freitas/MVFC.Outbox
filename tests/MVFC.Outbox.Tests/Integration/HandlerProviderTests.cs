@@ -1,7 +1,8 @@
+using FluentAssertions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
-using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

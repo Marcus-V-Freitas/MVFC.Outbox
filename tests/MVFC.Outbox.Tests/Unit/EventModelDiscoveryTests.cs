@@ -1,8 +1,9 @@
 using FluentAssertions;
 using JasperFx.Events.EventModeling;
-using Microsoft.Extensions.DependencyInjection;
 using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
 using MVFC.Outbox.Wolverine;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Unit;

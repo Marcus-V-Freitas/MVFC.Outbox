@@ -1,9 +1,9 @@
+using System.Globalization;
 using MVFC.Outbox.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using System.Globalization;
 
 namespace MVFC.Outbox.EntityFrameworkCore;
 
@@ -18,6 +18,7 @@ public sealed class RelationalOutboxSchemaInitializer(
         if (exists == 0)
         {
             await context.Database.ExecuteSqlRawAsync(context.Database.GenerateCreateScript(), cancellationToken).ConfigureAwait(false);
+
             return;
         }
 

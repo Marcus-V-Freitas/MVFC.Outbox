@@ -2,15 +2,16 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using MVFC.Outbox.Aggregates;
 using MVFC.Outbox.Diagnostics;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
 using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
 
@@ -18,7 +19,7 @@ namespace MVFC.Outbox.Tests.Unit;
 
 public sealed class OutboxTelemetryTests
 {
-    private static readonly string[] ActivityNames = ["outbox.dispatch", "outbox.process", "outbox.confirm"];
+    private static readonly string[] _activityNames = ["outbox.dispatch", "outbox.process", "outbox.confirm"];
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -56,7 +57,7 @@ public sealed class OutboxTelemetryTests
         measurements.GetValueOrDefault("outbox.lease_lost").Should().Be(saved ? 0 : 1);
         measurements.GetValueOrDefault("outbox.inflight").Should().Be(0);
         tagNames.Should().OnlyContain(name => name == "provider" || name == "destination.kind");
-        activities.Should().Contain(ActivityNames);
+        activities.Should().Contain(_activityNames);
     }
 
     [Theory]

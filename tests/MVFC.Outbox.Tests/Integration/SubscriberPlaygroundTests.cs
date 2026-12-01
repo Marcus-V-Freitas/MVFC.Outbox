@@ -3,10 +3,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using FluentAssertions;
-using Microsoft.AspNetCore.Mvc.Testing;
-using MVFC.Outbox.Playground.Subscriber.Models;
-using Xunit;
 using Sample = MVFC.Outbox.Playground.Subscriber;
+using MVFC.Outbox.Playground.Subscriber.Models;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Xunit;
 
 namespace MVFC.Outbox.Tests.Integration;
 

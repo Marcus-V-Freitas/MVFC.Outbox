@@ -1,16 +1,19 @@
 using MVFC.Outbox.Diagnostics;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.Persistence;
+using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
+using Microsoft.EntityFrameworkCore;
+using MongoDB.EntityFrameworkCore;
+using MongoDB.EntityFrameworkCore.Metadata;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using MongoDB.EntityFrameworkCore;
-using MongoDB.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore;
-using MVFC.Outbox.DependencyInjection;
-using MVFC.Outbox.GcpPubSub;
-using MVFC.Outbox.MongoDB.EntityFrameworkCore;
-using MVFC.Outbox.Persistence;
-using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 
 namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Extensions;
 

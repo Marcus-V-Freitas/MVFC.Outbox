@@ -1,30 +1,21 @@
 using MVFC.Outbox.Messages;
-using MongoDB.Bson;
+using MVFC.Outbox.MongoDB.Mappings;
 using MongoDB.Bson.Serialization;
-using MongoDB.Bson.Serialization.Serializers;
 
 namespace MVFC.Outbox.MongoDB;
 
 public static class MongoOutboxSerialization
 {
-    private static readonly Lock Sync = new();
+    private static readonly Lock _sync = new();
 
     public static void Register()
     {
-        lock (Sync)
+        lock (_sync)
         {
             if (BsonClassMap.IsClassMapRegistered(typeof(OutboxMessage)))
                 return;
 
-            BsonClassMap.RegisterClassMap<OutboxMessage>(map =>
-            {
-                map.AutoMap();
-                map.MapIdMember(x => x.Id).SetSerializer(new GuidSerializer(GuidRepresentation.Standard));
-                map.MapMember(x => x.TopicId).SetSerializer(new GuidSerializer(GuidRepresentation.Standard));
-                map.MapMember(x => x.LeaseToken).SetSerializer(new NullableSerializer<Guid>(new GuidSerializer(GuidRepresentation.Standard)));
-                map.MapMember(x => x.Status).SetSerializer(new EnumSerializer<OutboxStatus>(BsonType.Int32));
-                map.MapMember(x => x.DestinationKind).SetSerializer(new EnumSerializer<OutboxDestinationKind>(BsonType.Int32));
-            });
+            BsonClassMap.RegisterClassMap<OutboxMessage>(OutboxMessageBsonMapping.Configure);
         }
     }
 }

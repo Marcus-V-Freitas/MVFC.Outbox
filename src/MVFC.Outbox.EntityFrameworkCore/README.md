@@ -26,9 +26,11 @@ The examples use the application's services and variables: `services`, `configur
 Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
-using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Publishing;
+using Microsoft.EntityFrameworkCore;
 
 public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
     : DbContext(options)

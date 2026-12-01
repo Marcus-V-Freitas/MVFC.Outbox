@@ -1,6 +1,6 @@
+using AutoBogus;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Messages;
-using AutoBogus;
 
 namespace MVFC.Outbox.Tests.Support;
 

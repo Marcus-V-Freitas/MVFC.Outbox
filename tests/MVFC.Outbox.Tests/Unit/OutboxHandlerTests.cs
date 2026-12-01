@@ -1,17 +1,17 @@
+using System.Text.Json;
+using FluentAssertions;
 using MVFC.Outbox.Configuration;
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Processing;
 using MVFC.Outbox.Publishing;
+using MVFC.Outbox.Tests.Support;
 using MVFC.Outbox.Transport;
-using System.Text.Json;
-using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Tests.Support;
 using NSubstitute;
 using Xunit;
 
@@ -19,7 +19,7 @@ namespace MVFC.Outbox.Tests.Unit;
 
 public sealed class OutboxHandlerTests
 {
-    private static readonly Guid RouteId = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
+    private static readonly Guid _routeId = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static readonly int[] _expectation = [1, 2];
@@ -53,7 +53,7 @@ public sealed class OutboxHandlerTests
         await using (var producer = provider.CreateAsyncScope())
         {
             var publisher = producer.ServiceProvider.GetRequiredService<IOutboxPublisher>();
-            await publisher.For(TestData.Order()).ToHandler(RouteId)
+            await publisher.For(TestData.Order()).ToHandler(_routeId)
                 .WithProjectId("another-project")
                 .WithAttributes(new Dictionary<string, string> { ["source"] = "checkout" })
                 .EnqueueAsync(Token);
@@ -105,8 +105,8 @@ public sealed class OutboxHandlerTests
         await using (var producer = provider.CreateAsyncScope())
         {
             var publisher = producer.ServiceProvider.GetRequiredService<IOutboxPublisher>();
-            await publisher.ForEach(new[] { first, second }).ToHandler(RouteId).EnqueueAsync(Token);
-            await publisher.For(first).ToHandler(RouteId).To(TestData.TopicId).EnqueueAsync(Token);
+            await publisher.ForEach(new[] { first, second }).ToHandler(_routeId).EnqueueAsync(Token);
+            await publisher.For(first).ToHandler(_routeId).To(TestData.TopicId).EnqueueAsync(Token);
             await producer.ServiceProvider.GetRequiredService<OutboxDbContext>().SaveChangesAsync(Token);
         }
 
@@ -117,7 +117,7 @@ public sealed class OutboxHandlerTests
         // Assert
         result.Should().Be(new OutboxDispatchResult(3, 3, 0, 0));
         probe.Calls.Should().HaveCount(2);
-        probe.Calls.Should().OnlyContain(x => x.RouteId == RouteId && x.AggregateType == "order" &&
+        probe.Calls.Should().OnlyContain(x => x.RouteId == _routeId && x.AggregateType == "order" &&
             x.AggregateId == x.Message.Id.ToString() && x.Attempt == 1 && x.MessageId != Guid.Empty);
         probe.Calls.Select(x => x.Message).Should().BeEquivalentTo(new[] { first, second });
         probe.Scopes.Distinct().Should().HaveCount(2);
@@ -297,7 +297,7 @@ public sealed class OutboxHandlerTests
     {
         // Arrange
         var options = TestData.Options();
-        options.HandlerRoutes.Add(RouteId, "order");
+        options.HandlerRoutes.Add(_routeId, "order");
         options.HandlerTimeout = nonpositive ? TimeSpan.Zero : options.LeaseDuration;
         options.EnableLeaseRenewal = false;
 
@@ -327,7 +327,7 @@ public sealed class OutboxHandlerTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Outbox:Topics:" + TestData.TopicId] = "orders-created",
-            ["Outbox:HandlerRoutes:" + RouteId] = "order"
+            ["Outbox:HandlerRoutes:" + _routeId] = "order"
         }).Build();
         services.AddOutbox(configuration, builder =>
         {
@@ -362,7 +362,7 @@ public sealed class OutboxHandlerTests
     {
         var message = TestData.Message();
         message.DestinationKind = OutboxDestinationKind.Handler;
-        message.TopicId = RouteId;
+        message.TopicId = _routeId;
         message.Payload = JsonSerializer.Serialize(TestData.Order(), JsonSerializerOptions.Web);
         return message;
     }

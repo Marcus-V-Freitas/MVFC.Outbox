@@ -49,6 +49,7 @@ public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions opt
     public OutboxBuilder MapAggregate<T, TId>(Func<T, TId> aggregateId, string aggregateType)
     {
         aggregates.Map(aggregateId, aggregateType);
+
         return this;
     }
 
@@ -60,6 +61,7 @@ public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions opt
         }
 
         Services.AddScoped<IOutboxStore, TStore>();
+
         HasStore = true;
 
         return this;

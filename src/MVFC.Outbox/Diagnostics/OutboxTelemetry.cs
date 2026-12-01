@@ -36,6 +36,7 @@ public static class OutboxTelemetry
             (true, false, true) => Failed,
             _ => Retry,
         };
+
         counter.Add(1, Tags(provider, destination));
     }
 }

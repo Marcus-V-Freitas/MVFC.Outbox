@@ -26,11 +26,13 @@ Os exemplos usam os serviços e as variáveis da aplicação: `services`, `confi
 Para GCP Pub/Sub, prefira [MVFC.Outbox.GcpPubSub](../MVFC.Outbox.GcpPubSub/README.pt-BR.md), que registra `WolverineOutboxTransport` e `GcpPubSubEndpointResolver` juntos.
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
 using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
 using MVFC.Outbox.Transport;
+using Microsoft.Extensions.DependencyInjection;
 
 // UseGcpPubSub registra WolverineOutboxTransport e GcpPubSubEndpointResolver.
 services.AddOutbox(configuration, outbox => outbox.ConsumerProducer()

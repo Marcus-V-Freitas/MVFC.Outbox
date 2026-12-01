@@ -1,16 +1,16 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using FluentAssertions;
 using MVFC.Outbox.Configuration;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Messages;
+using MVFC.Outbox.MongoDB;
+using Sample = MVFC.Outbox.Playground.MongoDB;
+using MVFC.Outbox.Playground.MongoDB.Models;
+using MVFC.Outbox.Tests.Support;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using System.Net.Http.Json;
-using System.Text.Json;
 using MongoDB.Driver;
-using MVFC.Outbox.MongoDB;
-using MVFC.Outbox.Tests.Support;
-using MVFC.Outbox.Playground.MongoDB.Models;
-using Sample = MVFC.Outbox.Playground.MongoDB;
-using FluentAssertions;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Integration;

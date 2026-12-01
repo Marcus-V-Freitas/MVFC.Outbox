@@ -1,7 +1,7 @@
-using Microsoft.EntityFrameworkCore;
+using System.Data;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Playground.PostgreSql.Models;
-using System.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.PostgreSql;
 

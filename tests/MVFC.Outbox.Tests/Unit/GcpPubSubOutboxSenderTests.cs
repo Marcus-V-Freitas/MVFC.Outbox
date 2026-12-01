@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.GcpPubSub;
 using NSubstitute;
 using Wolverine;

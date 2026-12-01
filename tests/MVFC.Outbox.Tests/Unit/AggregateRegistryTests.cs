@@ -1,5 +1,6 @@
-using MVFC.Outbox.Aggregates;
 using FluentAssertions;
+using MVFC.Outbox.Aggregates;
+using MVFC.Outbox.Tests.Support.Models;
 using Xunit;
 
 namespace MVFC.Outbox.Tests.Unit;
@@ -56,10 +57,5 @@ public sealed class AggregateRegistryTests
         nullSelector.Should().Throw<ArgumentNullException>();
         emptyAlias.Should().Throw<ArgumentException>();
         longAlias.Should().Throw<ArgumentOutOfRangeException>();
-    }
-
-    private sealed class NullIdentity
-    {
-        public override string? ToString() => null;
     }
 }

@@ -84,7 +84,9 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
             return false;
 
         message.Status = OutboxStatus.Error;
+
         message.Attempts++;
+
         message.NextAttemptAtUtc = nextAttemptAtUtc;
         message.QueuedAtUtc = nowUtc;
         message.LastErrorCode = errorCode;
@@ -162,16 +164,19 @@ public sealed class EntityFrameworkOutboxStore<TContext>(TContext context) : IOu
         try
         {
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
             return true;
         }
         catch (DbUpdateConcurrencyException)
         {
             context.Entry(message).State = EntityState.Detached;
+
             return false;
         }
         catch
         {
             context.Entry(message).State = EntityState.Detached;
+
             throw;
         }
     }

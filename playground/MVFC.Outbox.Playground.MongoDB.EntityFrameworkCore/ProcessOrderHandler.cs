@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore;
 

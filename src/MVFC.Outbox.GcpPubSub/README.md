@@ -24,12 +24,14 @@ dotnet add package MVFC.Outbox.GcpPubSub
 The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
 using Google.Api.Gax;
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.GcpPubSub;
+using MVFC.Outbox.GcpPubSub.Extensions;
 using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
 using MVFC.Outbox.Publishing;
+using Microsoft.Extensions.DependencyInjection;
 
 services.AddOutbox(configuration, outbox => outbox.ConsumerProducer()
     .MapAggregate<Order, Guid>(order => order.Id, "order")

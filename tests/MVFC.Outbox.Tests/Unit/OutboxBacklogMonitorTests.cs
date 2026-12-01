@@ -1,14 +1,14 @@
 using System.Diagnostics.Metrics;
 using FluentAssertions;
+using MVFC.Outbox.Diagnostics;
+using MVFC.Outbox.EntityFrameworkCore;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.Persistence;
+using MVFC.Outbox.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using MVFC.Outbox.DependencyInjection;
-using MVFC.Outbox.Diagnostics;
-using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Persistence;
-using MVFC.Outbox.Tests.Support;
 using NSubstitute;
 using Xunit;
 

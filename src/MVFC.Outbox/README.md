@@ -35,8 +35,8 @@ dotnet add package MVFC.Outbox
 |---|---|
 | `MVFC.Outbox.Aggregates` | `AggregateMapping`, `AggregateRegistry` |
 | `MVFC.Outbox.Configuration` | `OutboxBuilder`, `OutboxOptions`, `OutboxMode` |
-| `MVFC.Outbox.DependencyInjection` | `AddOutbox` extension |
-| `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `For`/`ForEach`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
+| `MVFC.Outbox.Extensions` | `AddOutbox`, `For`/`ForEach` extensions |
+| `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
 | `MVFC.Outbox.Messages` | `OutboxMessage`, `OutboxStatus`, `OutboxDestinationKind` |
 | `MVFC.Outbox.Handlers` | `IOutboxHandler<T>`, `OutboxHandlerContext<T>` |
 | `MVFC.Outbox.Persistence` | `IOutboxStore`, `IOutboxSchemaInitializer` |
@@ -49,10 +49,11 @@ dotnet add package MVFC.Outbox
 The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your database context/session in the same dependency injection (DI) scope.
 
 ```csharp
-using MVFC.Outbox.DependencyInjection;
-using MVFC.Outbox.Publishing;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.Extensions;
+using MVFC.Outbox.Publishing;
 
 services.AddOutbox(configuration, outbox => outbox
     .ProducerOnly()
@@ -75,6 +76,8 @@ Combine `MVFC.Outbox` with a persistence provider (the example above uses `MVFC.
 `OutboxMessageBuilder` is immutable: each configuration call returns a new builder. `.To(...)` and `.ToHandler(...)` accept `params IEnumerable<Guid>`:
 
 ```csharp
+using MVFC.Outbox.Extensions;
+
 var createdTopic = Guid.Parse("78214bd7-451a-4896-88be-08d7fcfdc32a");
 var auditedTopic = Guid.Parse("3b914e8e-e144-4f70-a520-e7d30dbe5bca");
 
@@ -115,6 +118,8 @@ await publisher.For(order)
 ```
 
 ```csharp
+using MVFC.Outbox.Extensions;
+
 var routeId = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
 await publisher.For(order).ToHandler(routeId).EnqueueAsync(ct);
 ```
@@ -122,9 +127,10 @@ await publisher.For(order).ToHandler(routeId).EnqueueAsync(ct);
 Register `Handle<TMessage, THandler>()` after `MapAggregate` in the consumer/worker process:
 
 ```csharp
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Handlers;
 using MVFC.Outbox.MongoDB;
+using MVFC.Outbox.MongoDB.Extensions;
 
 services.AddOutbox(configuration, outbox => outbox.ConsumerProducer()
     .MapAggregate<Order, Guid>(order => order.Id, "order")

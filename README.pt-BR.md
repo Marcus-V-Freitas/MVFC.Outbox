@@ -83,7 +83,9 @@ Outbox__HandlerRoutes__a6d21ecc-9cd9-4486-8174-e7f3cae7acb8=order
 **Sim. Use seu contexto para confirmar os dados de negócio e as mensagens da Outbox na mesma transação.** Registre o contexto e informe seu tipo ao provedor:
 
 ```csharp
-using MVFC.Outbox.DependencyInjection;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Extensions;
+using MVFC.Outbox.PostgreSql.Extensions;
 
 builder.Services.AddDbContext<MyAppContext>(db => db.UseNpgsql(connection));
 
@@ -105,6 +107,7 @@ Exemplo executável: [PlaygroundDbContext](./playground/MVFC.Outbox.Playground.P
 Use o overload genérico com o **mesmo contexto do escopo**, mapeie a Outbox e confirme a escrita:
 
 ```csharp
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Publishing;
 
 var routeId = Guid.Parse("a6d21ecc-9cd9-4486-8174-e7f3cae7acb8");
@@ -134,6 +137,7 @@ Eles não gravam dados de negócio de outro contexto na mesma operação atômic
 | `TopicId` / `RouteId` | GUIDs dos mapas acima | Configuração da aplicação, reutilizada nas mensagens |
 
 ```csharp
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Publishing;
 
 outbox.MapAggregate<Order, Guid>(order => order.Id, "order");
@@ -156,6 +160,7 @@ Enfileirar um ID já gravado não faz uma inserção ou atualização do tipo up
 `OutboxMessageBuilder` é imutável: cada chamada de configuração retorna um novo builder. Use `.To(...)` ou `.ToHandler(...)` para escolher um ou mais GUIDs de destino (`params IEnumerable<Guid>`). Use `WithProjectId` e `WithAttributes` para definir metadados desta operação:
 
 ```csharp
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.Publishing;
 
 // Publica a mesma entidade em múltiplos tópicos com atributos e override de projeto.
@@ -340,8 +345,8 @@ Cada pacote de persistência oferece um helper `Add*OutboxSchema` para inicializ
 |---|---|
 | `MVFC.Outbox.Aggregates` | `AggregateMapping`, `AggregateRegistry` |
 | `MVFC.Outbox.Configuration` | `OutboxBuilder`, `OutboxOptions`, `OutboxMode` |
-| `MVFC.Outbox.DependencyInjection` | Extensão `AddOutbox` |
-| `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `For`/`ForEach`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
+| `MVFC.Outbox.Extensions` | Extensões `AddOutbox`, `For`/`ForEach` |
+| `MVFC.Outbox.Publishing` | `IOutboxPublisher`, `OutboxMessageBuilder`, `OutboxReceipt`, `OutboxWriteState` |
 | `MVFC.Outbox.Messages` | `OutboxMessage`, `OutboxStatus`, `OutboxDestinationKind` |
 | `MVFC.Outbox.Handlers` | `IOutboxHandler<T>`, `OutboxHandlerContext<T>` |
 | `MVFC.Outbox.Persistence` | `IOutboxStore`, `IOutboxSchemaInitializer` |

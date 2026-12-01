@@ -1,29 +1,29 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using MVFC.Outbox.Configuration;
+using MVFC.Outbox.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using MVFC.Outbox.Configuration;
-using MVFC.Outbox.Persistence;
 
 namespace MVFC.Outbox.Diagnostics;
 
 internal sealed class OutboxBacklogMonitor(
     IServiceScopeFactory scopes, OutboxOptions options, TimeProvider clock, ILogger<OutboxBacklogMonitor> logger) : BackgroundService
 {
-    private readonly Meter meter = new(OutboxTelemetry.SourceName);
+    private readonly Meter _meter = new(OutboxTelemetry.SourceName);
     private OutboxBacklogSnapshot? snapshot;
 
     public override void Dispose()
     {
-        meter.Dispose();
+        _meter.Dispose();
         base.Dispose();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        meter.CreateObservableGauge("outbox.pending", ObservePending, "{message}");
-        meter.CreateObservableGauge("outbox.oldest_pending.age", ObserveAge, "s");
+        _meter.CreateObservableGauge("outbox.pending", ObservePending, "{message}");
+        _meter.CreateObservableGauge("outbox.oldest_pending.age", ObserveAge, "s");
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -55,6 +55,7 @@ internal sealed class OutboxBacklogMonitor(
 
         var started = Stopwatch.GetTimestamp();
         var next = await reader.ReadBacklogAsync(clock.GetUtcNow().UtcDateTime, token).ConfigureAwait(false);
+
         Volatile.Write(ref snapshot, next);
 
         OutboxTelemetry.StoreDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>("provider", store.GetType().Name), new("operation", "backlog"));

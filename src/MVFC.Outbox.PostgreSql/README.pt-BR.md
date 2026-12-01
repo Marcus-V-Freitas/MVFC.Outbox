@@ -26,12 +26,14 @@ Os exemplos usam os serviços e as variáveis da aplicação: `services`, `confi
 Resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
-using MVFC.Outbox.DependencyInjection;
 using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.Publishing;
+using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.Extensions;
 using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
+using MVFC.Outbox.Publishing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 services.AddDbContext<ApplicationDbContext>(db => db.UseNpgsql(connection));
 services.AddOutbox(configuration, outbox => outbox.ProducerOnly()
@@ -74,8 +76,9 @@ Crie o banco de dados antes de inicializar o schema da Outbox. Quando `AddOutbox
 Para inicializar o schema em uma etapa separada de deploy, sem configurar tópicos nem iniciar o worker, use `AddPostgreSqlOutboxSchema`:
 
 ```csharp
-using MVFC.Outbox.PostgreSql;
 using MVFC.Outbox.Persistence;
+using MVFC.Outbox.PostgreSql;
+using MVFC.Outbox.PostgreSql.Extensions;
 
 services.AddPostgreSqlOutboxSchema(connection);
 await using var scope = provider.CreateAsyncScope();

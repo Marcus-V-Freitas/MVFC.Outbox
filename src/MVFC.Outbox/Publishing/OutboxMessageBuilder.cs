@@ -23,6 +23,7 @@ public sealed class OutboxMessageBuilder
     private OutboxMessageBuilder WithDestinations(IEnumerable<Guid> destinationIds, OutboxDestinationKind kind)
     {
         ArgumentNullException.ThrowIfNull(destinationIds);
+
         return new(_publisher, _request with
         {
             TopicIds = [.. destinationIds],
