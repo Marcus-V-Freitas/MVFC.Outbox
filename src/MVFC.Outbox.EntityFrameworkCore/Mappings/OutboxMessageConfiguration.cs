@@ -30,6 +30,10 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
     {
         entity.HasIndex(x => new { x.Status, x.IsTerminal, x.NextAttemptAtUtc, x.Priority, x.QueuedAtUtc })
               .HasDatabaseName("ix_outbox_dispatch");
+        entity.HasIndex(x => new { x.IsTerminal, x.Status, x.Priority, x.QueuedAtUtc, x.Id }, "ix_outbox_ready")
+              .IsDescending(false, false, true, false, false);
+        entity.HasIndex(x => new { x.IsTerminal, x.Status, x.Priority, x.QueuedAtUtc, x.Id }, "ix_outbox_retry")
+              .IsDescending(false, true, true, false, false);
         entity.HasIndex(x => new { x.AggregateType, x.AggregateId }).HasDatabaseName("ix_outbox_aggregate");
         entity.HasIndex(x => x.LeaseUntilUtc).HasDatabaseName("ix_outbox_lease");
         entity.HasIndex(x => x.ExpiresAtUtc).HasDatabaseName("ix_outbox_expiration");

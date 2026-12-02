@@ -19,11 +19,11 @@ Supports .NET 10 and .NET 11.
 dotnet add package MVFC.Outbox.MySql
 ```
 
-This provider implements `IOutboxExecutionPersistence`: manual dispatch and `ConsumerProducer` use the same execution and confirmation flow. `ProducerOnly` enqueues messages without starting the worker. Built-in registration is unchanged; see the [4.0.0 migration guide](../../README.md#upgrading-to-400) for renamed public types and custom providers.
+`ProducerOnly` saves messages; `ConsumerProducer` also starts the worker. Manual dispatch uses the same confirmation flow (`IOutboxExecutionPersistence`). For custom registration updates, see the [4.0.0 migration guide](../../README.md#upgrading-to-400).
 
 ## Configuration and usage
 
-The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMySQL` and map `model.AddOutbox()` in `OnModelCreating`.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMySQL` and map `model.AddOutbox()` in `OnModelCreating`.
 
 Resolve `IOutboxPublisher` and `ApplicationDbContext` in the same dependency injection (DI) scope.
 
@@ -85,7 +85,7 @@ await using var scope = provider.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().InitializeAsync(ct);
 ```
 
-* `InitializeAsync` can run repeatedly (it is idempotent). It creates the `outbox` table if needed and adds missing indexes (`ix_outbox_dispatch`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) without changing other tables.
+* `InitializeAsync` can run repeatedly (it is idempotent). It creates the `outbox` table if needed and adds missing indexes (`ix_outbox_dispatch`, `ix_outbox_ready`, `ix_outbox_retry`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) without changing other tables.
 
   Run it once per deployment step with credentials that allow creating tables and indexes (DDL).
 
@@ -98,19 +98,26 @@ ALTER TABLE outbox
     ADD COLUMN AttributesJson longtext NULL;
 ```
 
+## Worker database operations
+
+- **Reservation:** selects with `FOR UPDATE SKIP LOCKED`, writes leases and commits a short `READ COMMITTED` transaction before delivery. Requires MySQL 8.0+, InnoDB and row-based replication; `SKIP LOCKED` is unsafe with statement-based replication.
+- **Updates:** renewal, completion and failure require the ID, current token and valid lease; each success increments `Version`. These updates and standard reservation do not call `SaveChanges` or save pending application entities.
+- **EF model:** table and column names follow your mapping. Global filters or custom converters use EF acquisition with a tracked save in the worker's separate scope. Other transitions remain conditional; selection is automatic.
+- **Concurrency:** locked rows are skipped. Priority and age order available rows, without guaranteeing completion order.
+
+Run schema initialization to add `ix_outbox_ready` and `ix_outbox_retry`; use your own migrations for customized tables. The application controls its transaction and isolation level.
+
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
 
 - Access to a MySQL database with transactional tables and an EF Core context configured with the MySQL provider. Schema initialization needs permission to create the Outbox table and indexes.
 
-- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
-
-  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
+- For development, use the .NET 11 SDK in [global.json](../../global.json) and .NET 10 targeting support. The playground and integration tests also require Docker. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for setup, Cake builds, tests and coverage conventions. Dependencies are listed in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

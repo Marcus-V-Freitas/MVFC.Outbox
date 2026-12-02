@@ -1,0 +1,383 @@
+{
+  "Provider": "mongo",
+  "Replicas": 4,
+  "Number": 1,
+  "Count": 1000,
+  "ElapsedSeconds": 15.4642815,
+  "ConfirmedPerSecond": 64.6651446431572,
+  "CreatedToProcessedMs": {
+    "P50": 8166,
+    "P95": 15194,
+    "P99": 15727
+  },
+  "LockSamples": 0,
+  "DatabaseLockSamplingSupported": false,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": null,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 237,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 0,
+      "HostStartMs": 241.0022,
+      "Stages": {
+        "mongo.delete": {
+          "Count": 1,
+          "TotalMs": 3.9622,
+          "MeanMs": 3.9622,
+          "P95Ms": 3.9622,
+          "MaxMs": 3.9622
+        },
+        "mongo.failed.findAndModify": {
+          "Count": 2,
+          "TotalMs": 23.9873,
+          "MeanMs": 11.99365,
+          "P95Ms": 14.2535,
+          "MaxMs": 14.2535
+        },
+        "mongo.find": {
+          "Count": 238,
+          "TotalMs": 237.85350000000003,
+          "MeanMs": 0.9993844537815127,
+          "P95Ms": 1.4157,
+          "MaxMs": 4.9688
+        },
+        "mongo.findAndModify": {
+          "Count": 245,
+          "TotalMs": 55961.03369999999,
+          "MeanMs": 228.41238244897957,
+          "P95Ms": 814.2942,
+          "MaxMs": 1539.8061
+        },
+        "mongo.isMaster": {
+          "Count": 5,
+          "TotalMs": 14.112200000000001,
+          "MeanMs": 2.8224400000000003,
+          "P95Ms": 7.7385,
+          "MaxMs": 7.7385
+        },
+        "mongo.saslContinue": {
+          "Count": 5,
+          "TotalMs": 8.451,
+          "MeanMs": 1.6902000000000001,
+          "P95Ms": 2.5362,
+          "MaxMs": 2.5362
+        },
+        "mongo.update": {
+          "Count": 474,
+          "TotalMs": 2413.8401999999996,
+          "MeanMs": 5.092489873417721,
+          "P95Ms": 13.0288,
+          "MaxMs": 26.9919
+        },
+        "outbox.confirm": {
+          "Count": 237,
+          "TotalMs": 3127.9839,
+          "MeanMs": 13.19824430379747,
+          "P95Ms": 31.0888,
+          "MaxMs": 41.7415
+        },
+        "outbox.process": {
+          "Count": 237,
+          "TotalMs": 718.0583999999997,
+          "MeanMs": 3.029782278481011,
+          "P95Ms": 2.707,
+          "MaxMs": 146.8732
+        },
+        "outbox.processing.duration": {
+          "Count": 237,
+          "TotalMs": 715.2506000000002,
+          "MeanMs": 3.0179350210970473,
+          "P95Ms": 2.6985,
+          "MaxMs": 146.391
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 247,
+          "TotalMs": 56278.60340000001,
+          "MeanMs": 227.84859676113362,
+          "P95Ms": 814.8523,
+          "MaxMs": 1540.2971
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 237,
+          "TotalMs": 1333.774,
+          "MeanMs": 5.627738396624472,
+          "P95Ms": 13.4028,
+          "MaxMs": 20.5762
+        }
+      }
+    },
+    {
+      "Processed": 222,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 0,
+      "HostStartMs": 232.8711,
+      "Stages": {
+        "mongo.delete": {
+          "Count": 1,
+          "TotalMs": 4.0201,
+          "MeanMs": 4.0201,
+          "P95Ms": 4.0201,
+          "MaxMs": 4.0201
+        },
+        "mongo.find": {
+          "Count": 223,
+          "TotalMs": 223.4884999999999,
+          "MeanMs": 1.002190582959641,
+          "P95Ms": 1.3531,
+          "MaxMs": 5.3504
+        },
+        "mongo.findAndModify": {
+          "Count": 246,
+          "TotalMs": 56507.6211,
+          "MeanMs": 229.70577682926827,
+          "P95Ms": 965.1038,
+          "MaxMs": 1757.6735
+        },
+        "mongo.isMaster": {
+          "Count": 5,
+          "TotalMs": 16.2514,
+          "MeanMs": 3.25028,
+          "P95Ms": 7.9182,
+          "MaxMs": 7.9182
+        },
+        "mongo.saslContinue": {
+          "Count": 5,
+          "TotalMs": 8.5407,
+          "MeanMs": 1.7081399999999998,
+          "P95Ms": 3.5877,
+          "MaxMs": 3.5877
+        },
+        "mongo.update": {
+          "Count": 444,
+          "TotalMs": 2055.6794999999997,
+          "MeanMs": 4.629908783783783,
+          "P95Ms": 12.0102,
+          "MaxMs": 19.461
+        },
+        "outbox.confirm": {
+          "Count": 222,
+          "TotalMs": 2695.6098999999995,
+          "MeanMs": 12.142386936936935,
+          "P95Ms": 24.4613,
+          "MaxMs": 42.2029
+        },
+        "outbox.process": {
+          "Count": 222,
+          "TotalMs": 788.9020999999998,
+          "MeanMs": 3.5536130630630622,
+          "P95Ms": 2.6871,
+          "MaxMs": 140.5725
+        },
+        "outbox.processing.duration": {
+          "Count": 222,
+          "TotalMs": 786.4215999999997,
+          "MeanMs": 3.542439639639638,
+          "P95Ms": 2.6788,
+          "MaxMs": 140.0813
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 246,
+          "TotalMs": 56761.1056,
+          "MeanMs": 230.73620162601628,
+          "P95Ms": 965.5739,
+          "MaxMs": 1758.1262
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 222,
+          "TotalMs": 1194.7339000000002,
+          "MeanMs": 5.381684234234235,
+          "P95Ms": 13.5412,
+          "MaxMs": 19.950300000000002
+        }
+      }
+    },
+    {
+      "Processed": 273,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 0,
+      "HostStartMs": 232.5838,
+      "Stages": {
+        "mongo.delete": {
+          "Count": 1,
+          "TotalMs": 6.11,
+          "MeanMs": 6.11,
+          "P95Ms": 6.11,
+          "MaxMs": 6.11
+        },
+        "mongo.find": {
+          "Count": 274,
+          "TotalMs": 280.5113,
+          "MeanMs": 1.0237638686131387,
+          "P95Ms": 1.3026,
+          "MaxMs": 16.1688
+        },
+        "mongo.findAndModify": {
+          "Count": 307,
+          "TotalMs": 55892.29810000001,
+          "MeanMs": 182.05960293159612,
+          "P95Ms": 713.1796,
+          "MaxMs": 1478.2652
+        },
+        "mongo.isMaster": {
+          "Count": 5,
+          "TotalMs": 16.8143,
+          "MeanMs": 3.36286,
+          "P95Ms": 9.436,
+          "MaxMs": 9.436
+        },
+        "mongo.saslContinue": {
+          "Count": 5,
+          "TotalMs": 7.430400000000001,
+          "MeanMs": 1.48608,
+          "P95Ms": 3.1659,
+          "MaxMs": 3.1659
+        },
+        "mongo.update": {
+          "Count": 546,
+          "TotalMs": 2564.7564,
+          "MeanMs": 4.697356043956044,
+          "P95Ms": 11.6537,
+          "MaxMs": 22.9225
+        },
+        "outbox.confirm": {
+          "Count": 273,
+          "TotalMs": 3327.9810999999995,
+          "MeanMs": 12.190406959706959,
+          "P95Ms": 25.3049,
+          "MaxMs": 44.1833
+        },
+        "outbox.process": {
+          "Count": 273,
+          "TotalMs": 851.1890999999999,
+          "MeanMs": 3.117908791208791,
+          "P95Ms": 2.6264,
+          "MaxMs": 143.6369
+        },
+        "outbox.processing.duration": {
+          "Count": 273,
+          "TotalMs": 848.3623,
+          "MeanMs": 3.1075542124542124,
+          "P95Ms": 2.6136000000000004,
+          "MaxMs": 143.034
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 307,
+          "TotalMs": 56180.86549999998,
+          "MeanMs": 182.99956188925074,
+          "P95Ms": 713.8175,
+          "MaxMs": 1479.0113000000001
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 273,
+          "TotalMs": 1443.9918999999998,
+          "MeanMs": 5.289347619047618,
+          "P95Ms": 12.6281,
+          "MaxMs": 21.3998
+        }
+      }
+    },
+    {
+      "Processed": 268,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 0,
+      "HostStartMs": 229.9873,
+      "Stages": {
+        "mongo.delete": {
+          "Count": 1,
+          "TotalMs": 3.7049,
+          "MeanMs": 3.7049,
+          "P95Ms": 3.7049,
+          "MaxMs": 3.7049
+        },
+        "mongo.failed.findAndModify": {
+          "Count": 1,
+          "TotalMs": 6.1566,
+          "MeanMs": 6.1566,
+          "P95Ms": 6.1566,
+          "MaxMs": 6.1566
+        },
+        "mongo.find": {
+          "Count": 269,
+          "TotalMs": 265.2725999999999,
+          "MeanMs": 0.9861434944237915,
+          "P95Ms": 1.3421,
+          "MaxMs": 4.5518
+        },
+        "mongo.findAndModify": {
+          "Count": 320,
+          "TotalMs": 55829.76769999999,
+          "MeanMs": 174.46802406249998,
+          "P95Ms": 735.1583,
+          "MaxMs": 1217.0251
+        },
+        "mongo.isMaster": {
+          "Count": 5,
+          "TotalMs": 14.8235,
+          "MeanMs": 2.9646999999999997,
+          "P95Ms": 7.9826,
+          "MaxMs": 7.9826
+        },
+        "mongo.saslContinue": {
+          "Count": 5,
+          "TotalMs": 8.2811,
+          "MeanMs": 1.65622,
+          "P95Ms": 2.8547,
+          "MaxMs": 2.8547
+        },
+        "mongo.update": {
+          "Count": 536,
+          "TotalMs": 2618.9738999999986,
+          "MeanMs": 4.886145335820893,
+          "P95Ms": 12.1464,
+          "MaxMs": 24.1439
+        },
+        "outbox.confirm": {
+          "Count": 268,
+          "TotalMs": 3426.093999999999,
+          "MeanMs": 12.783932835820892,
+          "P95Ms": 26.211,
+          "MaxMs": 40.7657
+        },
+        "outbox.process": {
+          "Count": 268,
+          "TotalMs": 910.1337,
+          "MeanMs": 3.396021268656716,
+          "P95Ms": 2.6205,
+          "MaxMs": 144.9553
+        },
+        "outbox.processing.duration": {
+          "Count": 268,
+          "TotalMs": 906.6841,
+          "MeanMs": 3.3831496268656713,
+          "P95Ms": 2.6099,
+          "MaxMs": 144.3285
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 321,
+          "TotalMs": 56129.653600000005,
+          "MeanMs": 174.85873395638632,
+          "P95Ms": 735.6047,
+          "MaxMs": 1217.4833
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 268,
+          "TotalMs": 1485.7518999999998,
+          "MeanMs": 5.543850373134328,
+          "P95Ms": 13.164,
+          "MaxMs": 18.6783
+        }
+      }
+    }
+  ]
+}

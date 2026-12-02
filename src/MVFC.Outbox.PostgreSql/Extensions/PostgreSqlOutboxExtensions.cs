@@ -38,6 +38,6 @@ public static class PostgreSqlOutboxExtensions
             "SELECT COUNT(*)::integer AS \"Value\" FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'outbox' AND indexname = '{0}'"));
         builder.Services.AddScoped<IOutboxSchemaInitializer, RelationalOutboxSchemaInitializer>();
 
-        return builder.UsePersistence<EntityFrameworkOutboxPersistence<TContext>>();
+        return builder.UsePersistence<PostgreSqlOutboxPersistence<TContext>>();
     }
 }

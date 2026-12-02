@@ -19,11 +19,11 @@ Suporta .NET 10 e .NET 11.
 dotnet add package MVFC.Outbox.Wolverine
 ```
 
-A configuração do transporte permanece igual em 4.0.0. A Outbox usa uma única pipeline para todos os provedores e repete a confirmação sem reenviar a mensagem na mesma aquisição. Um crash ainda pode causar reentrega: mantenha os efeitos no destino idempotentes. Veja o [guia de migração](../../README.pt-BR.md#atualização-para-400).
+Retries de confirmação não reenviam a mensagem na mesma reserva. Um crash ainda pode causar reentrega: mantenha o destino idempotente. A configuração do transporte não mudou; veja o [guia de migração](../../README.pt-BR.md#atualização-para-400).
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva os serviços de publicação e banco no mesmo escopo DI.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva os serviços de publicação e banco no mesmo escopo DI.
 
 Para GCP Pub/Sub, prefira [MVFC.Outbox.GcpPubSub](../MVFC.Outbox.GcpPubSub/README.pt-BR.md), que registra `WolverineOutboxTransport` e `GcpPubSubEndpointResolver` juntos.
 
@@ -69,13 +69,11 @@ await transport.PublishAsync(storedMessage, "orders-created", ct);
 
 - Host Wolverine configurado, IOutboxEndpointResolver e senders inline com confirmação para os destinos. Use o pacote GCP Pub/Sub para a integração pronta com Pub/Sub.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

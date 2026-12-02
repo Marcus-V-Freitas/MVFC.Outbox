@@ -1,0 +1,77 @@
+{
+  "Replicas": 1,
+  "Number": 2,
+  "Count": 1000,
+  "ElapsedSeconds": 5.6237579,
+  "ConfirmedPerSecond": 177.81704294205124,
+  "CreatedToProcessedMs": {
+    "P50": 3905.41,
+    "P95": 5814.977,
+    "P99": 5982.561
+  },
+  "LockSamples": 52,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 213,
+      "HostStartMs": 227.3489,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 6302.073100000009,
+          "MeanMs": 6.302073100000008,
+          "P95Ms": 7.965,
+          "MaxMs": 48.2207
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 2067.9655000000016,
+          "MeanMs": 2.0679655000000015,
+          "P95Ms": 2.5118,
+          "MaxMs": 119.083
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 2059.5244000000002,
+          "MeanMs": 2.0595244000000004,
+          "P95Ms": 2.5039,
+          "MaxMs": 118.7025
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1225,
+          "TotalMs": 4768.435999999998,
+          "MeanMs": 3.892600816326529,
+          "P95Ms": 4.4796000000000005,
+          "MaxMs": 254.8606
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 2309.609300000001,
+          "MeanMs": 2.309609300000001,
+          "P95Ms": 3.088,
+          "MaxMs": 14.822000000000001
+        },
+        "sql.SELECT": {
+          "Count": 4226,
+          "TotalMs": 4424.192400000002,
+          "MeanMs": 1.046898343587317,
+          "P95Ms": 1.6049,
+          "MaxMs": 40.6624
+        },
+        "sql.UPDATE": {
+          "Count": 3213,
+          "TotalMs": 2825.6757000000002,
+          "MeanMs": 0.8794508870214753,
+          "P95Ms": 1.2432,
+          "MaxMs": 4.5258
+        }
+      }
+    }
+  ]
+}

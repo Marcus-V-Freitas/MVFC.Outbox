@@ -1,0 +1,2 @@
+# Per-process coordination files; worker metrics are embedded in trial reports.
+results/load/*/*/

@@ -19,11 +19,11 @@ Suporta .NET 10 e .NET 11.
 dotnet add package MVFC.Outbox.MySql
 ```
 
-Este provedor implementa `IOutboxExecutionPersistence`: processamento manual e `ConsumerProducer` usam o mesmo fluxo de execução e confirmação. `ProducerOnly` enfileira mensagens sem iniciar o worker. O registro integrado mantém a mesma configuração; veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400) para os novos nomes públicos e provedores personalizados.
+`ProducerOnly` grava mensagens; `ConsumerProducer` também inicia o worker. O processamento manual usa o mesmo fluxo de confirmação (`IOutboxExecutionPersistence`). Para atualizar registros personalizados, veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400).
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMySQL` e mapeie `model.AddOutbox()` em `OnModelCreating`.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMySQL` e mapeie `model.AddOutbox()` em `OnModelCreating`.
 
 Resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo de injeção de dependência (DI).
 
@@ -87,7 +87,7 @@ await using var scope = provider.CreateAsyncScope();
 await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().InitializeAsync(ct);
 ```
 
-* `InitializeAsync` pode ser executado novamente com segurança (é idempotente). Ele cria a tabela `outbox` se necessário e adiciona os índices ausentes (`ix_outbox_dispatch`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) sem alterar outras tabelas.
+* `InitializeAsync` pode ser executado novamente com segurança (é idempotente). Ele cria a tabela `outbox` se necessário e adiciona os índices ausentes (`ix_outbox_dispatch`, `ix_outbox_ready`, `ix_outbox_retry`, `ix_outbox_aggregate`, `ix_outbox_lease`, `ix_outbox_expiration`) sem alterar outras tabelas.
 
   Execute uma vez por etapa de deploy com credenciais que permitam criar tabelas e índices (DDL).
 
@@ -100,19 +100,26 @@ ALTER TABLE outbox
     ADD COLUMN AttributesJson longtext NULL;
 ```
 
+## Operações do worker no banco
+
+- **Reserva:** seleciona com `FOR UPDATE SKIP LOCKED`, grava os leases e confirma uma transação curta em `READ COMMITTED`, antes da entrega. Exige MySQL 8.0+, InnoDB e replicação baseada em linhas; `SKIP LOCKED` não é seguro com replicação por instrução.
+- **Atualizações:** renovação, conclusão e falha exigem ID, token atual e lease válido; cada sucesso incrementa `Version`. Essas atualizações e a reserva padrão não chamam `SaveChanges` nem gravam entidades pendentes da aplicação.
+- **Modelo EF:** tabela e colunas seguem seu mapeamento. Filtros globais ou conversores próprios usam aquisição EF com gravação rastreada, no escopo separado do worker. As demais transições continuam condicionais; a seleção é automática.
+- **Concorrência:** linhas bloqueadas são puladas. Prioridade e antiguidade ordenam as disponíveis, sem garantir a ordem de conclusão.
+
+Execute a inicialização de schema para adicionar `ix_outbox_ready` e `ix_outbox_retry`; use suas migrations ao personalizar a tabela. A aplicação controla sua transação e seu nível de isolamento.
+
 ## Requisitos
 
 - Aplicação destinada ao .NET 10 ou .NET 11.
 
 - Acesso a uma base MySQL com tabelas transacionais e contexto EF Core configurado com o provedor MySQL. A inicialização do schema exige permissão para criar a tabela e os índices da Outbox.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

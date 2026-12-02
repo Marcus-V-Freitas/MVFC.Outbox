@@ -15,18 +15,15 @@ Fornece contratos e builders de DI para publicar cópias das entidades (snapshot
 
 Suporta .NET 10 e .NET 11.
 
-Os provedores integrados implementam o contrato `IOutboxExecutionPersistence` para renovar automaticamente as reservas de mensagens (leases) e tentar gravar cada resultado separadamente, dentro do limite de tentativas configurado.
+Os providers integrados implementam `IOutboxExecutionPersistence`. O worker usa slots independentes, manutenção separada e o mesmo fluxo de execução em todos os dispatchers, inclusive quando construídos diretamente.
 
-O worker processa mensagens em posições de execução independentes (slots) e executa a manutenção separadamente. Ele pode confirmar trabalhos concluídos durante o encerramento. Todo dispatcher usa esse fluxo, inclusive quando construído diretamente. Provedores personalizados precisam de `IOutboxExecutionPersistence` para processar; em `ProducerOnly`, basta `IOutboxPersistence`.
+- **Confirmação:** tenta gravar o resultado sem repetir a entrega na mesma reserva. `ConfirmationRetryAttempts` inclui a primeira tentativa e também limita a recuperação de falhas transitórias de renovação. Não há espera após a última falha.
+- **Encerramento:** pode confirmar trabalhos já concluídos dentro do prazo de drenagem.
+- **Falhas do classificador:** se `FailureClassifier` lançar exceção, registra o erro e trata a falha original como transitória. Lease, limite de tentativas e cancelamento continuam valendo.
+- **Lease fixo:** desabilitar renovação faz ignorar `LeaseRenewalInterval`; as validações de timeout e margem de relógio permanecem.
+- **Providers personalizados:** implemente `IOutboxExecutionPersistence` para processar. Em `ProducerOnly`, basta `IOutboxPersistence`.
 
-Veja [configuração da execução, limites do cancelamento e migração de versão](../../EXECUTION.pt-BR.md). As regras de retenção e TTL nativo do MongoDB continuam as mesmas.
-
-`ConfirmationRetryAttempts` inclui a primeira tentativa e limita tanto a confirmação do resultado quanto a recuperação de falhas transitórias de renovação. Não há espera de retry após a última tentativa malsucedida.
-
-Se `FailureClassifier` lançar exceção, a biblioteca registra o erro do classificador e trata a falha original como transitória. As regras de propriedade do lease, limite de tentativas e cancelamento continuam valendo.
-
-Com a renovação desabilitada, `LeaseRenewalInterval` é ignorado. As margens de timeout e relógio do lease fixo continuam sendo validadas. Consulte a [referência completa de opções](../../README.pt-BR.md#operação-padrões-e-backoffice).
-
+Veja a [referência de opções](../../README.pt-BR.md#operação-padrões-e-backoffice) e o [guia de execução](../../EXECUTION.pt-BR.md) para cancelamento e migração. Retenção e TTL nativo do MongoDB mantêm as mesmas regras.
 ```sh
 dotnet add package MVFC.Outbox
 ```
@@ -48,7 +45,7 @@ dotnet add package MVFC.Outbox
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o contexto/sessão de banco no mesmo escopo de injeção de dependência (DI).
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o contexto/sessão de banco no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using MVFC.Outbox.Extensions;
@@ -208,7 +205,7 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 | `Payload`, `SchemaVersion` | Cópia JSON da entidade e versão do schema do envelope (atualmente `1`) |
 | `Status`, `Attempts`, `IsTerminal`, `LastErrorCode` | Ciclo de vida numérico (`Pending = 0`, `Error = 1`, `Processed = 2`), contagem e classificação sanitizada do erro |
 | `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Ordem de seleção e agendamento de retries com atraso exponencial e variação aleatória (jitter) |
-| `LeaseToken`, `LeaseUntilUtc`, `Version` | Reserva exclusiva e concorrência otimista |
+| `LeaseToken`, `LeaseUntilUtc`, `Version` | Posse da reserva, validade do lease e versão do estado |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Conclusão no destino e retenção do registro processado |
 
 ## Timeouts e encerramento
@@ -231,13 +228,11 @@ Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID 
 
 - Host .NET com injeção de dependência e um provedor de persistência. Configure um transporte para publicar em tópicos ou registre handlers tipados para processamento local.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

@@ -1,0 +1,77 @@
+{
+  "Replicas": 1,
+  "Number": 1,
+  "Count": 1000,
+  "ElapsedSeconds": 13.9754721,
+  "ConfirmedPerSecond": 71.55393340880413,
+  "CreatedToProcessedMs": {
+    "P50": 8712.169,
+    "P95": 13871.661,
+    "P99": 14431.08
+  },
+  "LockSamples": 129,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "HostStartMs": 240.2185,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 6774.63220000001,
+          "MeanMs": 6.77463220000001,
+          "P95Ms": 12.2742,
+          "MaxMs": 92.5123
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 2586.2495999999996,
+          "MeanMs": 2.5862495999999995,
+          "P95Ms": 4.8068,
+          "MaxMs": 125.7868
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 2578.214200000003,
+          "MeanMs": 2.5782142000000032,
+          "P95Ms": 4.7872,
+          "MaxMs": 125.4084
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1002,
+          "TotalMs": 3573.6538000000032,
+          "MeanMs": 3.566520758483037,
+          "P95Ms": 6.2519,
+          "MaxMs": 210.203
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 2426.3446999999965,
+          "MeanMs": 2.4263446999999965,
+          "P95Ms": 4.6569,
+          "MaxMs": 27.392500000000002
+        },
+        "sql.SELECT": {
+          "Count": 4003,
+          "TotalMs": 4668.157900000003,
+          "MeanMs": 1.1661648513614795,
+          "P95Ms": 2.2436,
+          "MaxMs": 34.6735
+        },
+        "sql.UPDATE": {
+          "Count": 3000,
+          "TotalMs": 2905.8431000000046,
+          "MeanMs": 0.9686143666666682,
+          "P95Ms": 1.8608,
+          "MaxMs": 18.0127
+        }
+      }
+    }
+  ]
+}

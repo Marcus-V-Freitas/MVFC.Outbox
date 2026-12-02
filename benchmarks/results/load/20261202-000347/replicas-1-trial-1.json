@@ -1,0 +1,77 @@
+{
+  "Replicas": 1,
+  "Number": 1,
+  "Count": 1000,
+  "ElapsedSeconds": 5.7818338,
+  "ConfirmedPerSecond": 172.95550764534255,
+  "CreatedToProcessedMs": {
+    "P50": 4242.238,
+    "P95": 6096.539,
+    "P99": 6277.739
+  },
+  "LockSamples": 53,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 187,
+      "HostStartMs": 243.5943,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 6781.490199999994,
+          "MeanMs": 6.781490199999994,
+          "P95Ms": 9.0512,
+          "MaxMs": 35.3355
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 2713.4242999999997,
+          "MeanMs": 2.7134243,
+          "P95Ms": 4.1526,
+          "MaxMs": 131.7443
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 2704.3629,
+          "MeanMs": 2.7043629,
+          "P95Ms": 4.1448,
+          "MaxMs": 131.374
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1195,
+          "TotalMs": 4918.080700000004,
+          "MeanMs": 4.115548702928874,
+          "P95Ms": 4.9759,
+          "MaxMs": 243.8817
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 2522.1679000000013,
+          "MeanMs": 2.5221679000000012,
+          "P95Ms": 3.6608,
+          "MaxMs": 15.799199999999999
+        },
+        "sql.SELECT": {
+          "Count": 4196,
+          "TotalMs": 4642.745900000006,
+          "MeanMs": 1.1064694709246916,
+          "P95Ms": 1.7873,
+          "MaxMs": 40.5397
+        },
+        "sql.UPDATE": {
+          "Count": 3187,
+          "TotalMs": 2959.1740000000054,
+          "MeanMs": 0.928513962974586,
+          "P95Ms": 1.3571,
+          "MaxMs": 3.5703
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "Replicas": 1,
+  "Number": 1,
+  "Count": 1000,
+  "ElapsedSeconds": 7.1518361,
+  "ConfirmedPerSecond": 139.82423338812254,
+  "CreatedToProcessedMs": {
+    "P50": 6647.788,
+    "P95": 9109.92,
+    "P99": 9278.932
+  },
+  "LockSamples": 63,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 238
+    }
+  ]
+}

@@ -11,7 +11,7 @@
     <PackageProjectUrl>https://www.nuget.org/packages/MVFC.Outbox.MongoDB.EntityFrameworkCore</PackageProjectUrl>
     <PackageTags>outbox;dotnet;csharp;mongodb;efcore;entityframeworkcore;messaging;microservices</PackageTags>
     <RepositoryUrl>https://github.com/Marcus-V-Freitas/MVFC.Outbox/tree/main/src/MVFC.Outbox.MongoDB.EntityFrameworkCore</RepositoryUrl>
-    <Description>MongoDB Outbox CRUD through EF Core, using the native driver for schema and index provisioning.</Description>
+    <Description>Transactional Outbox staging through EF Core, with native MongoDB worker operations and schema provisioning.</Description>
   </PropertyGroup>
 
   <ItemGroup>

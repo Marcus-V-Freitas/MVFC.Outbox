@@ -1,0 +1,77 @@
+{
+  "Replicas": 1,
+  "Number": 2,
+  "Count": 1000,
+  "ElapsedSeconds": 6.3082197,
+  "ConfirmedPerSecond": 158.52333107548552,
+  "CreatedToProcessedMs": {
+    "P50": 4234.603,
+    "P95": 6999.381,
+    "P99": 7165.851
+  },
+  "LockSamples": 57,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 211,
+      "HostStartMs": 231.1536,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 9182.983600000007,
+          "MeanMs": 9.182983600000007,
+          "P95Ms": 16.4838,
+          "MaxMs": 106.4592
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 29.032700000000002,
+          "MeanMs": 0.0290327,
+          "P95Ms": 0.0436,
+          "MaxMs": 1.6725
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 18.32890000000001,
+          "MeanMs": 0.018328900000000013,
+          "P95Ms": 0.023799999999999998,
+          "MaxMs": 1.4112
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1224,
+          "TotalMs": 6786.286599999998,
+          "MeanMs": 5.544351797385619,
+          "P95Ms": 8.9987,
+          "MaxMs": 237.3457
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 3380.2189000000008,
+          "MeanMs": 3.380218900000001,
+          "P95Ms": 5.8511,
+          "MaxMs": 49.2033
+        },
+        "sql.SELECT": {
+          "Count": 4225,
+          "TotalMs": 6085.547400000002,
+          "MeanMs": 1.4403662485207105,
+          "P95Ms": 2.8901,
+          "MaxMs": 38.7114
+        },
+        "sql.UPDATE": {
+          "Count": 3211,
+          "TotalMs": 4266.496199999998,
+          "MeanMs": 1.328712612893179,
+          "P95Ms": 2.5914,
+          "MaxMs": 38.3634
+        }
+      }
+    }
+  ]
+}

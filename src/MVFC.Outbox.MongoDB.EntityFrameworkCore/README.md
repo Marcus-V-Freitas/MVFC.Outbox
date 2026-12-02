@@ -11,7 +11,7 @@
 
 [Main guide](../../README.md) · [Playground](../../playground/README.md)
 
-Reads and writes MongoDB Outbox records through EF Core. Uses the native MongoDB driver to create the collection and indexes.
+Stages MongoDB Outbox records through EF Core in the application's transaction. Uses the native MongoDB driver for worker operations with the shared BSON mapping, and for collection and index initialization.
 
 Supports .NET 10 and .NET 11. Both targets use EF Core 10 for compatibility with the MongoDB EF Core provider.
 
@@ -19,11 +19,11 @@ Supports .NET 10 and .NET 11. Both targets use EF Core 10 for compatibility with
 dotnet add package MVFC.Outbox.MongoDB.EntityFrameworkCore
 ```
 
-This provider implements `IOutboxExecutionPersistence`: manual dispatch and `ConsumerProducer` use the same execution and confirmation flow. `ProducerOnly` enqueues messages without starting the worker. Built-in registration is unchanged; see the [4.0.0 migration guide](../../README.md#upgrading-to-400) for renamed public types and custom providers.
+`ProducerOnly` saves messages; `ConsumerProducer` also starts the worker. Manual dispatch uses the same confirmation flow (`IOutboxExecutionPersistence`). For custom registration updates, see the [4.0.0 migration guide](../../README.md#upgrading-to-400).
 
 ## Configuration and usage
 
-The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMongoDB` and map `model.AddOutbox().ToCollection("outbox")` in `OnModelCreating`.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMongoDB` and map `model.AddOutbox().ToCollection("outbox")` in `OnModelCreating`.
 
 Use matching values for `ConnectionString`, `DatabaseName` and `CollectionName` in `UseMongoDB` and `UseMongoDBEntityFramework`.
 
@@ -73,7 +73,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 public sealed record Order(Guid Id, decimal Total);
 ```
 
-* **Runtime & transactions:** reads and writes use the shared EF Core adapter. The `Version` field detects conflicting updates through optimistic concurrency. `EnqueueAsync` returns `Staged`; call `SaveChangesAsync` and commit the transaction to save the messages.
+* **Runtime & transactions:** `EnqueueAsync` returns `Staged`; call `SaveChangesAsync` and commit the transaction to save the messages. Worker operations use native conditional writes with the shared BSON mapping. Custom mappings retain EF reads and versioned saves, as described below.
 
   MongoDB transactions require a **replica set or sharded cluster**.
 
@@ -109,19 +109,29 @@ db.outbox.updateMany(
 );
 ```
 
+## Worker operations and custom mappings
+
+| Stage | Behavior |
+|---|---|
+| Publication | Stages messages in the application's EF context. `SaveChangesAsync` and commit persist business data and the Outbox together. |
+| Worker with standard mapping | Uses the native Driver to atomically reserve, renew, complete and record failures, without saving pending application entities. |
+| Worker with custom mapping | Uses the EF adapter for renamed fields, converters, BSON representations, shadow properties or global filters. Selection is automatic; the execution flow stays the same. |
+
+The collection name comes from the EF model. Configure the same database and collection in EF and schema initialization. Preserve the numeric status and version contracts when customizing storage.
+
+Run initialization to add `ix_outbox_ready` and `ix_outbox_retry`. Custom physical fields require equivalent indexes managed by the application. These mappings do not use the native optimization measured in the benchmark.
+
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
 
 - A MongoDB EF Core DbContext with the Outbox mapping. Transactional publication requires MongoDB configured as a replica set or sharded cluster.
 
-- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
-
-  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
+- For development, use the .NET 11 SDK in [global.json](../../global.json) and .NET 10 targeting support. The playground and integration tests also require Docker. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for setup, Cake builds, tests and coverage conventions. Dependencies are listed in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

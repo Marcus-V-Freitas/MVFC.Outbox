@@ -1,0 +1,16 @@
+{
+  "Runtime": ".NET 11.0.0",
+  "OS": "Microsoft Windows 10.0.26300",
+  "ProcessorCount": 20,
+  "SourceSha256": "DB7E7EB37B8685383C1DE39FBBD130AAE6D499C465AA50EB4D8037DFAB9FB244",
+  "Provider": "postgres",
+  "DatabaseImage": "postgres:18.3",
+  "Broker": "Pub/Sub emulator (not production)",
+  "SlotsPerReplica": "4",
+  "DiagnosticCase": "all-providers",
+  "Transport": "pubsub",
+  "LeaseRenewal": "true",
+  "Messages": 1000,
+  "Trials": 3,
+  "Timing": "Fixed backlog; includes worker host startup, polling and confirmation; excludes container startup and seeding"
+}

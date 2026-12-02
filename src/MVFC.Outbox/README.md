@@ -15,16 +15,15 @@ Provides contracts and declarative DI builders to publish saved copies of entiti
 
 Supports .NET 10 and .NET 11.
 
-All built-in persistence providers implement the `IOutboxExecutionPersistence` contract to renew message reservations (leases) automatically and retry saving each result separately, within the configured attempt limit. The worker processes messages in independent slots and runs maintenance separately.
+Built-in providers implement `IOutboxExecutionPersistence`. The worker uses independent slots, separate maintenance and the same execution flow in every dispatcher, including direct construction.
 
-It can confirm completed work during shutdown. Every dispatcher uses this execution flow, including direct construction. Custom providers need `IOutboxExecutionPersistence` to dispatch; `ProducerOnly` can use only `IOutboxPersistence`. See [execution configuration, cancellation limits and version migration](../../EXECUTION.md). The retention rules and native MongoDB TTL stay the same.
+- **Confirmation:** retries saving the result without repeating delivery in the same reservation. `ConfirmationRetryAttempts` includes the first attempt and also limits recovery from transient renewal failures. There is no delay after the final failure.
+- **Shutdown:** can confirm completed work within the drain deadline.
+- **Classifier failures:** if `FailureClassifier` throws, logs the error and treats the original failure as transient. Lease, attempt limits and cancellation rules still apply.
+- **Fixed leases:** disabling renewal ignores `LeaseRenewalInterval`; timeout and clock-margin validation still apply.
+- **Custom providers:** implement `IOutboxExecutionPersistence` to dispatch. `ProducerOnly` requires only `IOutboxPersistence`.
 
-`ConfirmationRetryAttempts` includes the first attempt and limits both result confirmation and recovery from transient renewal failures. There is no retry delay after the final failed attempt.
-
-If `FailureClassifier` throws, the library logs the classifier error and treats the original execution failure as transient. Lease ownership, attempt limits and cancellation rules still apply.
-
-With renewal disabled, `LeaseRenewalInterval` is ignored. Fixed-lease timeout and clock margins are still validated. See the [complete options reference](../../README.md#operations-defaults-and-backoffice).
-
+See the [options reference](../../README.md#operations-defaults-and-backoffice) and [execution guide](../../EXECUTION.md) for cancellation and migration. Retention and native MongoDB TTL rules remain unchanged.
 ```sh
 dotnet add package MVFC.Outbox
 ```
@@ -46,7 +45,7 @@ dotnet add package MVFC.Outbox
 
 ## Configuration and usage
 
-The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your database context/session in the same dependency injection (DI) scope.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve `IOutboxPublisher` and your database context/session in the same dependency injection (DI) scope.
 
 ```csharp
 using MVFC.Outbox.Extensions;
@@ -204,7 +203,7 @@ var requeued = await administration.RequeueAsync(messageId, ct);
 | `Payload`, `SchemaVersion` | Saved JSON copy of the entity and envelope schema version (currently `1`) |
 | `Status`, `Attempts`, `IsTerminal`, `LastErrorCode` | Numeric lifecycle (`Pending = 0`, `Error = 1`, `Processed = 2`), failure count and sanitized error classification |
 | `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Selection order and retry scheduling with exponential delay and random variation (jitter) |
-| `LeaseToken`, `LeaseUntilUtc`, `Version` | Exclusive reservation and optimistic concurrency |
+| `LeaseToken`, `LeaseUntilUtc`, `Version` | Reservation ownership, lease validity and state version |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Successful destination completion and processed-record retention |
 
 ## Timeouts and shutdown
@@ -227,13 +226,11 @@ A timeout does not prove that an external effect failed or was rolled back. Use 
 
 - A .NET host with dependency injection and a persistence provider. Configure a transport for topic publication or register typed handlers for local processing.
 
-- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
-
-  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
+- For development, use the .NET 11 SDK in [global.json](../../global.json) and .NET 10 targeting support. The playground and integration tests also require Docker. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for setup, Cake builds, tests and coverage conventions. Dependencies are listed in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

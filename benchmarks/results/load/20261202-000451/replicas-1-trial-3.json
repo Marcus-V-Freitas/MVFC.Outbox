@@ -1,0 +1,77 @@
+{
+  "Replicas": 1,
+  "Number": 3,
+  "Count": 1000,
+  "ElapsedSeconds": 6.1903355,
+  "ConfirmedPerSecond": 161.54213289408952,
+  "CreatedToProcessedMs": {
+    "P50": 4602.027,
+    "P95": 6869.6,
+    "P99": 7069.004
+  },
+  "LockSamples": 57,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 233,
+      "HostStartMs": 228.0219,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 8457.2516,
+          "MeanMs": 8.4572516,
+          "P95Ms": 13.0532,
+          "MaxMs": 35.8608
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 25.677299999999978,
+          "MeanMs": 0.02567729999999998,
+          "P95Ms": 0.043,
+          "MaxMs": 1.7254
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 15.50310000000003,
+          "MeanMs": 0.01550310000000003,
+          "P95Ms": 0.024300000000000002,
+          "MaxMs": 1.4466999999999999
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1245,
+          "TotalMs": 6368.0118,
+          "MeanMs": 5.114868915662651,
+          "P95Ms": 7.426699999999999,
+          "MaxMs": 246.4173
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 3145.6823000000004,
+          "MeanMs": 3.1456823000000003,
+          "P95Ms": 5.153,
+          "MaxMs": 21.247
+        },
+        "sql.SELECT": {
+          "Count": 4246,
+          "TotalMs": 5588.700099999985,
+          "MeanMs": 1.3162270607630675,
+          "P95Ms": 2.4541,
+          "MaxMs": 42.478
+        },
+        "sql.UPDATE": {
+          "Count": 3233,
+          "TotalMs": 3680.280400000002,
+          "MeanMs": 1.138348407052274,
+          "P95Ms": 2.2488,
+          "MaxMs": 10.9117
+        }
+      }
+    }
+  ]
+}

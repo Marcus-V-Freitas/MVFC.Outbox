@@ -11,7 +11,7 @@
 
 [Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md)
 
-Fornece o modelo EF Core e o adaptador compartilhado de persistência da Outbox. Usa concorrência otimista para detectar atualizações conflitantes.
+Fornece o modelo EF Core, a publicação transacional e as atualizações relacionais condicionais da Outbox. Também disponibiliza um adaptador com controle de versão para registros personalizados de persistência.
 
 Suporta .NET 10 e .NET 11. Os dois targets usam EF Core 10 para manter a compatibilidade com o provedor MongoDB EF Core.
 
@@ -19,11 +19,11 @@ Suporta .NET 10 e .NET 11. Os dois targets usam EF Core 10 para manter a compati
 dotnet add package MVFC.Outbox.EntityFrameworkCore
 ```
 
-Este provedor implementa `IOutboxExecutionPersistence`: processamento manual e `ConsumerProducer` usam o mesmo fluxo de execução e confirmação. `ProducerOnly` enfileira mensagens sem iniciar o worker. O registro integrado mantém a mesma configuração; veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400) para os novos nomes públicos e provedores personalizados.
+`ProducerOnly` grava mensagens; `ConsumerProducer` também inicia o worker. O processamento manual usa o mesmo fluxo de confirmação (`IOutboxExecutionPersistence`). Para atualizar registros personalizados, veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400).
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` uma vez e mapeie `AddOutbox()` em `OnModelCreating`.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` uma vez e mapeie `AddOutbox()` em `OnModelCreating`.
 
 Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
 
@@ -79,7 +79,7 @@ Este pacote fornece a camada compartilhada de persistência. Escolha um provedor
 
 * **Sem informar o tipo do contexto:** registrar sem `<TContext>` usa um `DbContext` separado, exclusivo da Outbox. Ele não grava dados de negócio de outro contexto na mesma operação atômica.
 
-* **Isolamento do relay:** as operações do worker (`ClaimAsync`, `CompleteAsync`, `FailAsync`) usam escopos DI separados. O campo `Version` detecta atualizações conflitantes (concorrência otimista), impedindo que dois workers reservem ou concluam o mesmo lease ao mesmo tempo.
+* **Isolamento do relay:** as operações do worker (`ClaimAsync`, `CompleteAsync`, `FailAsync`) usam escopos DI separados. Os providers relacionais padrão reservam com `SKIP LOCKED` e atualizam o estado por token e validade do lease. O adaptador EF genérico detecta conflitos nas gravações rastreadas por `Version`. Cada transição bem-sucedida incrementa a versão.
 
   As atualizações de estado no EF continuam sequenciais dentro de cada contexto.
 
@@ -87,19 +87,28 @@ Este pacote fornece a camada compartilhada de persistência. Escolha um provedor
 
   Use `EnsureCreated` apenas em demonstrações locais.
 
+## Operações relacionais do worker
+
+| Implementação | Uso |
+|---|---|
+| `RelationalOutboxPersistence<TContext>` | Compartilha as atualizações condicionais de PostgreSQL e MySQL, sem rastrear entidades. Cada provider reserva mensagens com suas próprias operações atômicas. |
+| `EntityFrameworkOutboxPersistence<TContext>` | Adaptador com gravações rastreadas e controle de versão, disponível para registros personalizados e mapeamentos MongoDB próprios. |
+
+A seleção é automática nos providers integrados. Filtros globais ou conversores próprios mantêm a aquisição EF com controle de versão no escopo do worker. A publicação continua usando o contexto da aplicação; todos os providers usam o mesmo dispatcher e fluxo de confirmação.
+
+Antes de iniciar os workers, aplique o schema ou a migration para incluir `ix_outbox_ready` e `ix_outbox_retry`. Eles atendem às duas ordenações de status, prioridade, antiguidade e ID. Os índices anteriores são mantidos.
+
 ## Requisitos
 
 - Aplicação destinada ao .NET 10 ou .NET 11.
 
 - DbContext do EF Core com o mapeamento da Outbox e um provedor de banco compatível. Confirme os dados de negócio e os registros da Outbox no mesmo contexto e transação.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

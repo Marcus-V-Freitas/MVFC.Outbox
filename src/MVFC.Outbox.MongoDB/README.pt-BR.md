@@ -19,11 +19,11 @@ Suporta .NET 10 e .NET 11.
 dotnet add package MVFC.Outbox.MongoDB
 ```
 
-Este provedor implementa `IOutboxExecutionPersistence`: processamento manual e `ConsumerProducer` usam o mesmo fluxo de execução e confirmação. `ProducerOnly` enfileira mensagens sem iniciar o worker. O registro integrado mantém a mesma configuração; veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400) para os novos nomes públicos e provedores personalizados.
+`ProducerOnly` grava mensagens; `ConsumerProducer` também inicia o worker. O processamento manual usa o mesmo fluxo de confirmação (`IOutboxExecutionPersistence`). Para atualizar registros personalizados, veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400).
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host.
 
 Resolva `IMongoClient`, `IOutboxPublisher` e `MongoOutboxSession` no **mesmo escopo de injeção de dependência (DI)**.
 
@@ -115,19 +115,32 @@ db.outbox.updateMany(
 );
 ```
 
+## Índices da aquisição ordenada
+
+`FindOneAndUpdate` reserva cada mensagem de forma atômica, gera um token e incrementa `Version`. Renovação, conclusão e falha exigem o token atual e lease válido. Os filtros de data e lease permanecem iguais.
+
+Antes de iniciar os workers, execute `IOutboxSchemaInitializer.InitializeAsync`. Ele mantém os índices anteriores, inclusive TTL, e adiciona:
+
+| Índice | Ordenação |
+|---|---|
+| `ix_outbox_ready` | Status, prioridade, antiguidade na fila e ID para mensagens novas. |
+| `ix_outbox_retry` | As mesmas chaves, com a direção de status usada nos retries. |
+
+`IsTerminal` fica depois das chaves de ordenação. O filtro aceita valores diferentes de `true`, incluindo campo ausente; colocá-lo no início impediria aproveitar a ordenação do índice.
+
+Valide os planos com volumes reais de mensagens adiadas e leases ativos: os índices não garantem escalabilidade linear. Não há novo requisito de MongoDB 8 nem lock na aplicação.
+
 ## Requisitos
 
 - Aplicação destinada ao .NET 10 ou .NET 11.
 
 - Acesso ao MongoDB via MongoDB.Driver. A publicação transacional exige replica set ou cluster fragmentado; um servidor standalone não suporta essas transações.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

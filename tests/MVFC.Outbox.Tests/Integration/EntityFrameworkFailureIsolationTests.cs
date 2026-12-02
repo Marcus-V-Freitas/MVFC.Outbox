@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Tests.Support;
@@ -14,6 +16,26 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static DateTime Now => FixedTimeProvider.Initial.UtcDateTime;
+
+    private Task<PersistenceHarness> CreateTrackedPersistenceAsync(ProviderKind kind, params IInterceptor[] interceptors) =>
+        PersistenceHarness.CreateConfiguredAsync(fixture, kind, services =>
+            services.AddScoped<IOutboxPersistence, EntityFrameworkOutboxPersistence<TestApplicationDbContext>>(), interceptors);
+
+    [Theory]
+    [InlineData(ProviderKind.PostgreSql)]
+    [InlineData(ProviderKind.MySql)]
+    [InlineData(ProviderKind.MongoEntityFramework)]
+    public async Task Tracked_adapter_should_reject_requeue_of_a_missing_message(ProviderKind kind)
+    {
+        // Arrange
+        await using var harness = await CreateTrackedPersistenceAsync(kind);
+
+        // Act
+        var requeued = await harness.Persistence.RequeueAsync(Guid.NewGuid(), Now, Token);
+
+        // Assert
+        requeued.Should().BeFalse();
+    }
 
     public static IEnumerable<object[]> FailureCases()
     {
@@ -38,7 +60,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
         // Arrange
         var interceptor = new OneShotSaveFailureInterceptor();
 
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind, interceptor);
+        await using var harness = await CreateTrackedPersistenceAsync(kind, interceptor);
 
         var first = PrepareMessage(operation);
 
@@ -117,7 +139,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
     public async Task Should_increment_version_once_per_successful_transition(ProviderKind kind, string operation)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await CreateTrackedPersistenceAsync(kind);
 
         var message = PrepareMessage(operation);
 
@@ -154,7 +176,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
         // Arrange
         var interceptor = new OneShotSaveFailureInterceptor();
 
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind, interceptor);
+        await using var harness = await CreateTrackedPersistenceAsync(kind, interceptor);
 
         var first = TestData.Message(30);
 
@@ -243,7 +265,7 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
         // Arrange
         var interceptor = new OneShotSaveFailureInterceptor();
 
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind, interceptor);
+        await using var harness = await CreateTrackedPersistenceAsync(kind, interceptor);
 
         var first = TestData.Message();
 

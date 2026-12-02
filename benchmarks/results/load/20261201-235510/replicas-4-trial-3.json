@@ -1,0 +1,43 @@
+{
+  "Replicas": 4,
+  "Number": 3,
+  "Count": 1000,
+  "ElapsedSeconds": 6.3058355,
+  "ConfirmedPerSecond": 158.58326783183608,
+  "CreatedToProcessedMs": {
+    "P50": 4508.098,
+    "P95": 6549.867,
+    "P99": 6765.403
+  },
+  "LockSamples": 57,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 249,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 495
+    },
+    {
+      "Processed": 223,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 517
+    },
+    {
+      "Processed": 260,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 474
+    },
+    {
+      "Processed": 268,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 481
+    }
+  ]
+}

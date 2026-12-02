@@ -19,11 +19,11 @@ Supports .NET 10 and .NET 11.
 dotnet add package MVFC.Outbox.Wolverine
 ```
 
-Transport configuration is unchanged in 4.0.0. The Outbox uses one execution pipeline for every persistence provider and retries confirmation without resending the message in the same acquisition. A process crash can still cause redelivery: keep destination effects idempotent. See the [migration guide](../../README.md#upgrading-to-400).
+Confirmation retries do not resend the message within the same reservation. A crash can still cause redelivery: keep the destination idempotent. Transport configuration is unchanged; see the [migration guide](../../README.md#upgrading-to-400).
 
 ## Configuration and usage
 
-The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve the publisher and database services in the same DI scope.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register services before building the host. Resolve the publisher and database services in the same DI scope.
 
 For GCP Pub/Sub, prefer [MVFC.Outbox.GcpPubSub](../MVFC.Outbox.GcpPubSub/README.md), which registers `WolverineOutboxTransport` and `GcpPubSubEndpointResolver` together.
 
@@ -69,13 +69,11 @@ await transport.PublishAsync(storedMessage, "orders-created", ct);
 
 - A configured Wolverine host, an IOutboxEndpointResolver and inline senders that confirm delivery to the destinations. Use the GCP Pub/Sub package for the ready-made Pub/Sub integration.
 
-- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
-
-  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
+- For development, use the .NET 11 SDK in [global.json](../../global.json) and .NET 10 targeting support. The playground and integration tests also require Docker. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for setup, Cake builds, tests and coverage conventions. Dependencies are listed in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

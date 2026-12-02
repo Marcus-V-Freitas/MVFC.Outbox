@@ -1,0 +1,94 @@
+{
+  "Provider": "postgres",
+  "Replicas": 1,
+  "Number": 3,
+  "Count": 1000,
+  "ElapsedSeconds": 3.2500135,
+  "ConfirmedPerSecond": 307.69102959110785,
+  "CreatedToProcessedMs": {
+    "P50": 2650.025,
+    "P95": 3598.031,
+    "P99": 3680.862
+  },
+  "LockSamples": 30,
+  "DatabaseLockSamplingSupported": true,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 0,
+      "HostStartMs": 233.2522,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 4580.200199999999,
+          "MeanMs": 4.580200199999999,
+          "P95Ms": 6.0175,
+          "MaxMs": 40.7678
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 2254.6847000000002,
+          "MeanMs": 2.2546847000000003,
+          "P95Ms": 2.6534,
+          "MaxMs": 127.67
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 2245.4009999999994,
+          "MeanMs": 2.2454009999999993,
+          "P95Ms": 2.6462,
+          "MaxMs": 127.2502
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1008,
+          "TotalMs": 2568.5483000000017,
+          "MeanMs": 2.548162996031748,
+          "P95Ms": 3.3817999999999997,
+          "MaxMs": 123.266
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 1345.4763000000005,
+          "MeanMs": 1.3454763000000005,
+          "P95Ms": 1.8881,
+          "MaxMs": 11.6268
+        },
+        "sql.DELETE": {
+          "Count": 1,
+          "TotalMs": 45.9705,
+          "MeanMs": 45.9705,
+          "P95Ms": 45.9705,
+          "MaxMs": 45.9705
+        },
+        "sql.SELECT": {
+          "Count": 1001,
+          "TotalMs": 1137.6936000000014,
+          "MeanMs": 1.1365570429570444,
+          "P95Ms": 1.5051,
+          "MaxMs": 36.7456
+        },
+        "sql.UPDATE": {
+          "Count": 2000,
+          "TotalMs": 1958.0372999999995,
+          "MeanMs": 0.9790186499999998,
+          "P95Ms": 1.4115,
+          "MaxMs": 10.2131
+        },
+        "sql.WITH": {
+          "Count": 1008,
+          "TotalMs": 1581.3911999999996,
+          "MeanMs": 1.5688404761904757,
+          "P95Ms": 2.1003,
+          "MaxMs": 6.8769
+        }
+      }
+    }
+  ]
+}

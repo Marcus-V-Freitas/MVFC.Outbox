@@ -1,0 +1,77 @@
+{
+  "Replicas": 1,
+  "Number": 3,
+  "Count": 1000,
+  "ElapsedSeconds": 5.7484715,
+  "ConfirmedPerSecond": 173.9592863946529,
+  "CreatedToProcessedMs": {
+    "P50": 3849.214,
+    "P95": 5917.901,
+    "P99": 6112.615
+  },
+  "LockSamples": 53,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 194,
+      "HostStartMs": 222.3078,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 6978.9255000000085,
+          "MeanMs": 6.978925500000009,
+          "P95Ms": 9.6043,
+          "MaxMs": 33.0093
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 2047.4978999999983,
+          "MeanMs": 2.0474978999999984,
+          "P95Ms": 2.7117,
+          "MaxMs": 109.3334
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 2037.4385000000009,
+          "MeanMs": 2.037438500000001,
+          "P95Ms": 2.6976,
+          "MaxMs": 109.06230000000001
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1206,
+          "TotalMs": 5085.8077000000085,
+          "MeanMs": 4.217087645107801,
+          "P95Ms": 5.3609,
+          "MaxMs": 232.0488
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 2583.898899999997,
+          "MeanMs": 2.583898899999997,
+          "P95Ms": 3.8222,
+          "MaxMs": 8.5819
+        },
+        "sql.SELECT": {
+          "Count": 4207,
+          "TotalMs": 4672.207400000006,
+          "MeanMs": 1.1105793677204672,
+          "P95Ms": 1.7542,
+          "MaxMs": 39.0365
+        },
+        "sql.UPDATE": {
+          "Count": 3194,
+          "TotalMs": 3022.0902999999985,
+          "MeanMs": 0.9461773011897303,
+          "P95Ms": 1.4332,
+          "MaxMs": 9.9909
+        }
+      }
+    }
+  ]
+}

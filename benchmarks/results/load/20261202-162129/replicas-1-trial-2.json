@@ -1,0 +1,80 @@
+{
+  "Provider": "postgres",
+  "Replicas": 1,
+  "Number": 2,
+  "Count": 1000,
+  "ElapsedSeconds": 6.6375285,
+  "ConfirmedPerSecond": 150.65848681478354,
+  "CreatedToProcessedMs": {
+    "P50": 4928.072,
+    "P95": 7368.375,
+    "P99": 7613.147
+  },
+  "LockSamples": 61,
+  "DatabaseLockSamplingSupported": true,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 1000,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 210,
+      "HostStartMs": 229.3698,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 1000,
+          "TotalMs": 8507.837200000005,
+          "MeanMs": 8.507837200000006,
+          "P95Ms": 13.0042,
+          "MaxMs": 71.5721
+        },
+        "outbox.process": {
+          "Count": 1000,
+          "TotalMs": 2478.7181999999984,
+          "MeanMs": 2.4787181999999985,
+          "P95Ms": 3.5315,
+          "MaxMs": 133.7392
+        },
+        "outbox.processing.duration": {
+          "Count": 1000,
+          "TotalMs": 2466.3018999999986,
+          "MeanMs": 2.4663018999999986,
+          "P95Ms": 3.5163,
+          "MaxMs": 133.3881
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 1228,
+          "TotalMs": 6227.5270999999975,
+          "MeanMs": 5.0712761400651445,
+          "P95Ms": 7.6160000000000005,
+          "MaxMs": 247.5206
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 1000,
+          "TotalMs": 3082.4992000000016,
+          "MeanMs": 3.0824992000000018,
+          "P95Ms": 5.0104,
+          "MaxMs": 15.4731
+        },
+        "sql.SELECT": {
+          "Count": 4229,
+          "TotalMs": 5346.4180000000015,
+          "MeanMs": 1.2642274769449047,
+          "P95Ms": 2.3662,
+          "MaxMs": 40.5015
+        },
+        "sql.UPDATE": {
+          "Count": 3210,
+          "TotalMs": 3466.9824000000017,
+          "MeanMs": 1.080056822429907,
+          "P95Ms": 1.8604,
+          "MaxMs": 11.7891
+        }
+      }
+    }
+  ]
+}

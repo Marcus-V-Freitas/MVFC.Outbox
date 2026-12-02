@@ -25,13 +25,14 @@ A aplicação controla a transação de negócio. A biblioteca gerencia o regist
 flowchart TB
     App[Transação da aplicação] --> Core[MVFC.Outbox]
     Core --> Persistence[IOutboxPersistence]
-    Persistence --> EF[Adaptador EF compartilhado]
+    Persistence --> EF[Publicacao EF e operacoes SQL do worker]
     Persistence --> Driver[Adaptador MongoDB Driver]
     EF --> PG[PostgreSQL]
     EF --> MySQL[MySQL]
     EF --> MongoEF[MongoDB EF Core]
     Driver --> Mongo[(MongoDB)]
     MongoEF --> Mongo
+    MongoEF --> Driver
     Worker[OutboxWorker] --> Core
     Core --> Handler[Handler tipado da aplicação]
     Core --> Transport[IOutboxTransport]
@@ -224,7 +225,15 @@ stateDiagram-v2
 
 ## Confiabilidade da execução
 
-Veja [execução, renovação, reconciliação, shutdown e deploy misto](EXECUTION.pt-BR.md). TTL e política de retenção permanecem inalterados.
+Todos os providers usam o mesmo fluxo de reserva, entrega e confirmação. A reserva impede que dois workers sejam donos da mesma mensagem ao mesmo tempo; token e validade do lease protegem as atualizações de estado.
+
+- **PostgreSQL e MySQL:** pulam linhas bloqueadas com `SKIP LOCKED` e atualizam o estado sem gravar entidades pendentes da aplicação.
+- **MongoDB:** reserva atômica por documento. Com EF Core, a publicação usa o contexto da aplicação; o worker usa o Driver nativo quando o mapeamento permite.
+- **Mapeamentos personalizados:** filtros globais e conversores continuam respeitados. A escolha das operações é automática.
+
+Antes de iniciar os workers, aplique o schema ou as migrations para incluir `ix_outbox_ready` e `ix_outbox_retry`. A prioridade ordena mensagens disponíveis; workers concorrentes podem concluir fora dessa ordem.
+
+Veja os [requisitos de cada pacote](#pacotes-e-exemplos) e o [fluxo de execução](EXECUTION.pt-BR.md) para renovação, recuperação da confirmação, encerramento e implantação com versões diferentes. TTL e retenção mantêm as mesmas regras.
 
 ## Operação, padrões e backoffice
 

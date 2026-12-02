@@ -11,7 +11,7 @@
 
 [Main guide](../../README.md) · [Playground](../../playground/README.md)
 
-Provides the shared EF Core model and storage adapter for the Outbox. Uses optimistic concurrency to detect conflicting updates.
+Provides the shared EF Core model, transactional staging and conditional relational updates for the Outbox. Also provides a versioned adapter for custom persistence registrations.
 
 Supports .NET 10 and .NET 11. Both targets use EF Core 10 for compatibility with the MongoDB EF Core provider.
 
@@ -19,11 +19,11 @@ Supports .NET 10 and .NET 11. Both targets use EF Core 10 for compatibility with
 dotnet add package MVFC.Outbox.EntityFrameworkCore
 ```
 
-This provider implements `IOutboxExecutionPersistence`: manual dispatch and `ConsumerProducer` use the same execution and confirmation flow. `ProducerOnly` enqueues messages without starting the worker. Built-in registration is unchanged; see the [4.0.0 migration guide](../../README.md#upgrading-to-400) for renamed public types and custom providers.
+`ProducerOnly` saves messages; `ConsumerProducer` also starts the worker. Manual dispatch uses the same confirmation flow (`IOutboxExecutionPersistence`). For custom registration updates, see the [4.0.0 migration guide](../../README.md#upgrading-to-400).
 
 ## Configuration and usage
 
-The examples use the application's services and variables: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`.
 
 Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
@@ -79,7 +79,7 @@ This package provides the shared storage layer. Choose a database provider to re
 
 * **Without a context type:** registering without `<TContext>` uses a separate Outbox-only `DbContext`. It cannot save business writes from another context in the same atomic operation.
 
-* **Relay isolation:** worker operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes. The `Version` field detects conflicting updates (optimistic concurrency), so competing workers cannot reserve or complete the same lease at the same time.
+* **Relay isolation:** worker operations (`ClaimAsync`, `CompleteAsync`, `FailAsync`) run in separate DI scopes. Built-in relational providers reserve with `SKIP LOCKED` and update state conditionally by token and lease validity. The generic EF adapter detects conflicting tracked updates through `Version`. Every successful transition increments the version.
 
   State updates within each context remain sequential.
 
@@ -87,19 +87,28 @@ This package provides the shared storage layer. Choose a database provider to re
 
   Use `EnsureCreated` only for local demos.
 
+## Relational worker operations
+
+| Implementation | Use |
+|---|---|
+| `RelationalOutboxPersistence<TContext>` | Shares conditional PostgreSQL and MySQL updates without entity tracking. Each provider reserves messages with its own atomic operations. |
+| `EntityFrameworkOutboxPersistence<TContext>` | Adapter with tracked, versioned saves, available for custom registrations and custom MongoDB mappings. |
+
+Built-in providers select automatically. Global filters or custom converters retain versioned EF acquisition in the worker's scope. Publication still uses the application's context; all providers share one dispatcher and confirmation flow.
+
+Before starting workers, apply schema initialization or migrations to include `ix_outbox_ready` and `ix_outbox_retry`. They support the two orderings by status, priority, age and ID. Existing indexes remain in place.
+
 ## Requirements
 
 - An application targeting .NET 10 or .NET 11.
 
 - An EF Core DbContext with the Outbox model mapping and a compatible database provider. Commit business changes and Outbox records through the same context and transaction.
 
-- For development, the playground and integration tests, use the .NET 11 SDK specified in [global.json](../../global.json).
-
-  To build the packages, also install .NET 10 targeting support. Keep Docker running. See the [playground guide](../../playground/README.md).
+- For development, use the .NET 11 SDK in [global.json](../../global.json) and .NET 10 targeting support. The playground and integration tests also require Docker. See the [playground guide](../../playground/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md) to set up the environment, run the Cake build and follow the test and coverage conventions. Dependency versions are defined in [Directory.Packages.props](../../Directory.Packages.props).
+See [CONTRIBUTING.md](../../CONTRIBUTING.md) for setup, Cake builds, tests and coverage conventions. Dependencies are listed in [Directory.Packages.props](../../Directory.Packages.props).
 
 ## License
 

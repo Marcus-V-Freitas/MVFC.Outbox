@@ -1,0 +1,31 @@
+{
+  "Replicas": 2,
+  "Number": 3,
+  "Count": 1000,
+  "ElapsedSeconds": 6.7122794,
+  "ConfirmedPerSecond": 148.98068754408524,
+  "CreatedToProcessedMs": {
+    "P50": 4404.748,
+    "P95": 6988.423,
+    "P99": 7192.913
+  },
+  "LockSamples": 61,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 531,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 395
+    },
+    {
+      "Processed": 469,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 443
+    }
+  ]
+}

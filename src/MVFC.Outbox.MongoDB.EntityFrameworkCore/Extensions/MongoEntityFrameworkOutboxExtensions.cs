@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 using MVFC.Outbox.Configuration;
-using MVFC.Outbox.EntityFrameworkCore;
 using MVFC.Outbox.MongoDB.Extensions;
 
 namespace MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
@@ -37,6 +36,6 @@ public static class MongoEntityFrameworkOutboxExtensions
         MongoOutboxExtensions.AddMongoOutboxServices(builder, options);
         builder.Services.AddDbContext<MongoOutboxDbContext>((services, db) => db.UseMongoDB(services.GetRequiredService<IMongoClient>(), options.DatabaseName));
 
-        return builder.UsePersistence<EntityFrameworkOutboxPersistence<TContext>>();
+        return builder.UsePersistence<MongoEntityFrameworkOutboxPersistence<TContext>>();
     }
 }

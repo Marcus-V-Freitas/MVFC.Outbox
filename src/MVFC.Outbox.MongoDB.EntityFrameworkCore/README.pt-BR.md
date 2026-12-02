@@ -11,7 +11,7 @@
 
 [Guia principal](../../README.pt-BR.md) · [Playground](../../playground/README.pt-BR.md)
 
-Lê e grava registros da Outbox no MongoDB pelo EF Core. Usa o driver nativo do MongoDB para criar a coleção e os índices.
+Adiciona registros da Outbox ao EF Core na transação da aplicação. Usa o driver nativo do MongoDB nas operações do worker com o mapeamento BSON compartilhado e na inicialização da coleção e dos índices.
 
 Suporta .NET 10 e .NET 11. Os dois targets usam EF Core 10 para manter a compatibilidade com o provedor MongoDB EF Core.
 
@@ -19,11 +19,11 @@ Suporta .NET 10 e .NET 11. Os dois targets usam EF Core 10 para manter a compati
 dotnet add package MVFC.Outbox.MongoDB.EntityFrameworkCore
 ```
 
-Este provedor implementa `IOutboxExecutionPersistence`: processamento manual e `ConsumerProducer` usam o mesmo fluxo de execução e confirmação. `ProducerOnly` enfileira mensagens sem iniciar o worker. O registro integrado mantém a mesma configuração; veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400) para os novos nomes públicos e provedores personalizados.
+`ProducerOnly` grava mensagens; `ConsumerProducer` também inicia o worker. O processamento manual usa o mesmo fluxo de confirmação (`IOutboxExecutionPersistence`). Para atualizar registros personalizados, veja a [migração para 4.0.0](../../README.pt-BR.md#atualização-para-400).
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMongoDB` e mapeie `model.AddOutbox().ToCollection("outbox")` em `OnModelCreating`.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMongoDB` e mapeie `model.AddOutbox().ToCollection("outbox")` em `OnModelCreating`.
 
 Use valores correspondentes para `ConnectionString`, `DatabaseName` e `CollectionName` em `UseMongoDB` e `UseMongoDBEntityFramework`.
 
@@ -73,7 +73,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 public sealed record Order(Guid Id, decimal Total);
 ```
 
-* **Runtime e transações:** as leituras e gravações usam o adaptador EF Core compartilhado. O campo `Version` detecta atualizações conflitantes por concorrência otimista. `EnqueueAsync` retorna `Staged`; chame `SaveChangesAsync` e confirme a transação para gravar as mensagens.
+* **Runtime e transações:** `EnqueueAsync` retorna `Staged`; chame `SaveChangesAsync` e confirme a transação para gravar as mensagens. Com o mapeamento BSON compartilhado, o worker usa gravações nativas condicionais. Mapeamentos personalizados mantêm leituras e gravações EF com controle de versão, conforme explicado abaixo.
 
   Transações no MongoDB exigem **replica set ou cluster sharded**.
 
@@ -109,19 +109,29 @@ db.outbox.updateMany(
 );
 ```
 
+## Operações do worker e mapeamentos personalizados
+
+| Etapa | Como funciona |
+|---|---|
+| Publicação | Prepara mensagens no contexto EF da aplicação. `SaveChangesAsync` e commit gravam os dados de negócio e a Outbox juntos. |
+| Worker com mapeamento padrão | Usa o Driver nativo para reservar, renovar, concluir e registrar falhas de forma atômica, sem gravar entidades pendentes da aplicação. |
+| Worker com mapeamento personalizado | Usa o adaptador EF ao detectar campos renomeados, conversores, representações BSON, propriedades shadow ou filtros globais. A seleção é automática; o fluxo de execução é o mesmo. |
+
+O nome da coleção vem do modelo EF. Configure o mesmo banco e coleção no EF e na inicialização de schema. Ao personalizar o armazenamento, preserve os contratos numéricos de status e versão.
+
+Execute a inicialização para adicionar `ix_outbox_ready` e `ix_outbox_retry`. Campos físicos personalizados exigem índices equivalentes gerenciados pela aplicação. Esses mapeamentos não usam a otimização nativa medida no benchmark.
+
 ## Requisitos
 
 - Aplicação destinada ao .NET 10 ou .NET 11.
 
 - DbContext MongoDB EF Core com o mapeamento da Outbox. A publicação transacional exige MongoDB configurado como replica set ou cluster fragmentado.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

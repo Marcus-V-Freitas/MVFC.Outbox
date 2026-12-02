@@ -38,6 +38,6 @@ public static class MySqlOutboxExtensions
             "SELECT CAST(COUNT(*) AS SIGNED) AS Value FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'outbox' AND index_name = '{0}'"));
         builder.Services.AddScoped<IOutboxSchemaInitializer, RelationalOutboxSchemaInitializer>();
 
-        return builder.UsePersistence<EntityFrameworkOutboxPersistence<TContext>>();
+        return builder.UsePersistence<MySqlOutboxPersistence<TContext>>();
     }
 }

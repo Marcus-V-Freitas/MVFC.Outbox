@@ -25,13 +25,14 @@ The application controls the business transaction. The library manages the Outbo
 flowchart TB
     App[Application transaction] --> Core[MVFC.Outbox]
     Core --> Persistence[IOutboxPersistence]
-    Persistence --> EF[Shared EF adapter]
+    Persistence --> EF[EF staging and SQL worker operations]
     Persistence --> Driver[MongoDB Driver adapter]
     EF --> PG[PostgreSQL]
     EF --> MySQL[MySQL]
     EF --> MongoEF[MongoDB EF Core]
     Driver --> Mongo[(MongoDB)]
     MongoEF --> Mongo
+    MongoEF --> Driver
     Worker[OutboxWorker] --> Core
     Core --> Handler[Typed application handler]
     Core --> Transport[IOutboxTransport]
@@ -221,7 +222,15 @@ stateDiagram-v2
 
 ## Execution hardening
 
-See [execution, lease renewal, reconciliation, shutdown and mixed-version deployment](EXECUTION.md). TTL and retention rules are unchanged.
+All providers share the same reservation, delivery and confirmation flow. A reservation gives one worker ownership of a message at a time; its token and lease expiry protect state updates.
+
+- **PostgreSQL and MySQL:** skip locked rows with `SKIP LOCKED` and update state without saving pending application entities.
+- **MongoDB:** reserves each document atomically. With EF Core, publication uses the application's context; the worker uses the native Driver when the mapping allows it.
+- **Custom mappings:** global filters and converters remain respected. Operation selection is automatic.
+
+Before starting workers, apply schema initialization or migrations to include `ix_outbox_ready` and `ix_outbox_retry`. Priority orders available messages; concurrent workers may finish in a different order.
+
+See the [package requirements](#packages-and-examples) and [execution guide](EXECUTION.md) for renewal, confirmation recovery, shutdown and mixed-version deployment. TTL and retention rules remain unchanged.
 
 ## Operations, defaults, and backoffice
 

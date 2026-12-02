@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-02
+
+### Changed
+
+- Optimize reservations and state updates across providers, preserving application transactions, custom mappings and global filters.
+- Add ready/retry indexes. Apply schema initialization or migrations before starting workers. PostgreSQL requires 13+; MySQL requires 8.0+ with InnoDB.
+- Use provider-specific metric tags for EF implementations; update dashboards that filter by the previous shared name.
+- Simplify bilingual READMEs and align benchmark EditorConfig with source settings.
+
+### Added
+
+- Four-provider load benchmarks, raw results and per-stage metrics. Preserve historical .NET 10/11 results; benchmark projects remain outside Cake and test coverage.
+
+### Validation
+
+- `dotnet cake`: 432 tests pass, with 100% line and branch coverage across eight packages; .NET 10/11 builds without warnings.
+- Confirm 36,000 messages across 36 load trials. All providers improve over the baseline; MongoDB scaling remains limited. See [results and limitations](benchmarks/README.md#results).
+
 ## [4.0.0] - 2026-12-01
 
 ### Compatibility
@@ -23,16 +41,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Organize test indentation and use meaningful `Arg.Is` predicates; retain `Arg.Any` only in `DidNotReceive` assertions. Adapt four-provider reliability tests to real DI scopes and independent database contexts.
 - Review bilingual main, package, execution, playground and benchmark documentation. Explain custom persistence, producer-only support, manual dispatch, cancellation and the 4.0.0 migration without removing existing sections, diagrams, badges or license details.
 - Restrict CI setup, issue-template examples and documented requirements to .NET 10 and .NET 11. Enable standard runtime roll-forward for the pinned local tools, preserving their versions and the Cake build script.
+- Standardize spacing between declarations and method stages, indentation and multiline control-flow blocks and enum members across implementations, playgrounds, benchmarks and tests. Keep automatic properties and their accessors inline.
+- Prefer `var` with explicit constructor types (`new Type(...)`), preserve primary constructors and remove unused imports. Align scoped EditorConfig rules with these conventions without changing behavior or public contracts.
 
 ### Added
 
 - Add regressions for custom persistence-only publication, rejection of unsupported automatic/manual execution, and confirmation-only retries with direct dispatcher construction and renewal disabled.
+- Add bilingual execution diagrams showing internal component responsibilities and confirmation retries without reexecuting message delivery.
 
 ### Validation
 
 - `dotnet cake`: 413 tests passed on .NET 11, with no failures or skipped tests and 100% line and branch coverage in all eight library packages. The solution build passed for .NET 10 and .NET 11 without changing Cake, coverage filters or package versions.
-- The updated benchmark project also builds successfully. Historical .NET 10 and .NET 11 measurements remain unchanged; no new benchmark results are claimed.
+- The updated microbenchmark project also builds successfully. Historical .NET 10 and .NET 11 measurements remain unchanged; new runs are documented separately in 4.1.0.
 - Repeat the complete Cake workflow in an isolated installation containing only .NET 10 and .NET 11 SDKs/runtimes: all 413 tests pass and all eight packages retain 100% line and branch coverage. The pinned coverage tool runs on .NET 10.
+- The final code-style pass builds successfully with no warnings or errors. Constructor expansions preserve constructor binding, and whitespace edits preserve syntax. Tests and coverage were not rerun for these cosmetic changes; the coverage results above describe the preceding validation.
 
 ## [3.0.0] - 2026-11-30
 
@@ -152,6 +174,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[4.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.1.0
 [4.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.0.0
 [3.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v3.0.0
 [2.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v2.0.1

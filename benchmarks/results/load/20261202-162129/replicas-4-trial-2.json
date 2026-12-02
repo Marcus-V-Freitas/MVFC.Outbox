@@ -1,0 +1,257 @@
+{
+  "Provider": "postgres",
+  "Replicas": 4,
+  "Number": 2,
+  "Count": 1000,
+  "ElapsedSeconds": 6.4240133,
+  "ConfirmedPerSecond": 155.66592927197084,
+  "CreatedToProcessedMs": {
+    "P50": 4408.403,
+    "P95": 6651.26,
+    "P99": 6856.43
+  },
+  "LockSamples": 57,
+  "DatabaseLockSamplingSupported": true,
+  "SamplesWithLockWait": 0,
+  "PeakWaitingSessions": 0,
+  "Deadlocks": 0,
+  "PersistedFailureAttempts": 0,
+  "WorkerMetrics": [
+    {
+      "Processed": 234,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 494,
+      "HostStartMs": 259.6832,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 234,
+          "TotalMs": 2619.9671999999996,
+          "MeanMs": 11.196441025641024,
+          "P95Ms": 21.1764,
+          "MaxMs": 65.862
+        },
+        "outbox.process": {
+          "Count": 234,
+          "TotalMs": 846.5656999999999,
+          "MeanMs": 3.617802136752136,
+          "P95Ms": 5.5321,
+          "MaxMs": 134.8679
+        },
+        "outbox.processing.duration": {
+          "Count": 234,
+          "TotalMs": 842.4791999999995,
+          "MeanMs": 3.6003384615384597,
+          "P95Ms": 5.4967999999999995,
+          "MaxMs": 134.5021
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 745,
+          "TotalMs": 5857.869800000003,
+          "MeanMs": 7.86291248322148,
+          "P95Ms": 12.782,
+          "MaxMs": 293.1637
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 234,
+          "TotalMs": 917.5525,
+          "MeanMs": 3.92116452991453,
+          "P95Ms": 9.8032,
+          "MaxMs": 24.2039
+        },
+        "sql.SELECT": {
+          "Count": 1448,
+          "TotalMs": 3083.1659999999993,
+          "MeanMs": 2.129258287292817,
+          "P95Ms": 4.92,
+          "MaxMs": 50.6298
+        },
+        "sql.UPDATE": {
+          "Count": 1196,
+          "TotalMs": 1945.2773999999981,
+          "MeanMs": 1.6264861204013363,
+          "P95Ms": 3.8984,
+          "MaxMs": 12.7357
+        }
+      }
+    },
+    {
+      "Processed": 238,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 503,
+      "HostStartMs": 264.6034,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 238,
+          "TotalMs": 2484.581300000001,
+          "MeanMs": 10.439417226890761,
+          "P95Ms": 17.97,
+          "MaxMs": 51.983
+        },
+        "outbox.process": {
+          "Count": 238,
+          "TotalMs": 725.4008999999998,
+          "MeanMs": 3.0479029411764698,
+          "P95Ms": 4.9183,
+          "MaxMs": 127.4936
+        },
+        "outbox.processing.duration": {
+          "Count": 238,
+          "TotalMs": 721.9282999999999,
+          "MeanMs": 3.033312184873949,
+          "P95Ms": 4.9096,
+          "MaxMs": 127.2115
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 789,
+          "TotalMs": 6226.402099999999,
+          "MeanMs": 7.891510899873256,
+          "P95Ms": 12.6473,
+          "MaxMs": 305.4295
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 238,
+          "TotalMs": 908.4976000000003,
+          "MeanMs": 3.81721680672269,
+          "P95Ms": 7.622,
+          "MaxMs": 31.1193
+        },
+        "sql.SELECT": {
+          "Count": 1504,
+          "TotalMs": 3242.8738000000008,
+          "MeanMs": 2.156166090425532,
+          "P95Ms": 4.8412,
+          "MaxMs": 57.3897
+        },
+        "sql.UPDATE": {
+          "Count": 1217,
+          "TotalMs": 1925.9461999999983,
+          "MeanMs": 1.5825359079704175,
+          "P95Ms": 3.7805,
+          "MaxMs": 11.5711
+        }
+      }
+    },
+    {
+      "Processed": 294,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 481,
+      "HostStartMs": 248.4466,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 294,
+          "TotalMs": 2986.8223999999996,
+          "MeanMs": 10.159259863945577,
+          "P95Ms": 19.6868,
+          "MaxMs": 38.972
+        },
+        "outbox.process": {
+          "Count": 294,
+          "TotalMs": 887.2100999999998,
+          "MeanMs": 3.017721428571428,
+          "P95Ms": 5.1449,
+          "MaxMs": 123.6253
+        },
+        "outbox.processing.duration": {
+          "Count": 294,
+          "TotalMs": 882.9684,
+          "MeanMs": 3.0032938775510205,
+          "P95Ms": 5.1311,
+          "MaxMs": 123.3557
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 867,
+          "TotalMs": 6225.1806,
+          "MeanMs": 7.18013910034602,
+          "P95Ms": 11.462,
+          "MaxMs": 289.7812
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 294,
+          "TotalMs": 1129.2760999999996,
+          "MeanMs": 3.841075170068026,
+          "P95Ms": 8.795499999999999,
+          "MaxMs": 18.7131
+        },
+        "sql.SELECT": {
+          "Count": 1750,
+          "TotalMs": 3525.7189000000044,
+          "MeanMs": 2.014696514285717,
+          "P95Ms": 4.8737,
+          "MaxMs": 51.8689
+        },
+        "sql.UPDATE": {
+          "Count": 1363,
+          "TotalMs": 2123.2340999999983,
+          "MeanMs": 1.5577652971386635,
+          "P95Ms": 3.7173,
+          "MaxMs": 16.9541
+        }
+      }
+    },
+    {
+      "Processed": 234,
+      "LostLeases": 0,
+      "Retries": 0,
+      "OptimisticConflicts": 0,
+      "SaveConcurrencyFailures": 500,
+      "HostStartMs": 255.8235,
+      "Stages": {
+        "outbox.confirm": {
+          "Count": 234,
+          "TotalMs": 2665.3727000000003,
+          "MeanMs": 11.390481623931626,
+          "P95Ms": 23.3908,
+          "MaxMs": 67.363
+        },
+        "outbox.process": {
+          "Count": 234,
+          "TotalMs": 746.5871,
+          "MeanMs": 3.1905431623931624,
+          "P95Ms": 5.3617,
+          "MaxMs": 116.8775
+        },
+        "outbox.processing.duration": {
+          "Count": 234,
+          "TotalMs": 743.0053,
+          "MeanMs": 3.175236324786325,
+          "P95Ms": 5.343,
+          "MaxMs": 116.5312
+        },
+        "outbox.store.operation.duration.claim": {
+          "Count": 866,
+          "TotalMs": 6516.797300000001,
+          "MeanMs": 7.525170092378755,
+          "P95Ms": 11.9087,
+          "MaxMs": 288.1209
+        },
+        "outbox.store.operation.duration.complete": {
+          "Count": 234,
+          "TotalMs": 994.6981000000002,
+          "MeanMs": 4.250846581196582,
+          "P95Ms": 11.018500000000001,
+          "MaxMs": 29.825
+        },
+        "sql.SELECT": {
+          "Count": 1569,
+          "TotalMs": 3545.9331999999995,
+          "MeanMs": 2.259995666029318,
+          "P95Ms": 5.4113,
+          "MaxMs": 50.9693
+        },
+        "sql.UPDATE": {
+          "Count": 1202,
+          "TotalMs": 1986.8168000000007,
+          "MeanMs": 1.6529257903494183,
+          "P95Ms": 3.837,
+          "MaxMs": 19.0362
+        }
+      }
+    }
+  ]
+}

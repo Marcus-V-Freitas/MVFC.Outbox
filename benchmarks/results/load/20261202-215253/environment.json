@@ -1,0 +1,16 @@
+{
+  "Runtime": ".NET 11.0.0",
+  "OS": "Microsoft Windows 10.0.26300",
+  "ProcessorCount": 20,
+  "SourceSha256": "95F6A29A63249133413094AD92E030D0DE3753C783484A3D528B0745CB50DCFC",
+  "Provider": "mongo",
+  "DatabaseImage": "mongo:8.0",
+  "Broker": "Pub/Sub emulator (not production)",
+  "SlotsPerReplica": "4",
+  "DiagnosticCase": "default",
+  "Transport": "pubsub",
+  "LeaseRenewal": "true",
+  "Messages": 1000,
+  "Trials": 1,
+  "Timing": "Fixed backlog; includes worker host startup, polling and confirmation; excludes container startup and seeding"
+}

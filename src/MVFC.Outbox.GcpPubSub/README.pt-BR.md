@@ -19,11 +19,11 @@ Suporta .NET 10 e .NET 11.
 dotnet add package MVFC.Outbox.GcpPubSub
 ```
 
-A configuração do transporte permanece igual em 4.0.0. A Outbox usa uma única pipeline para todos os provedores e repete a confirmação sem reenviar a mensagem na mesma aquisição. Um crash ainda pode causar reentrega: mantenha os efeitos no destino idempotentes. Veja o [guia de migração](../../README.pt-BR.md#atualização-para-400).
+Retries de confirmação não reenviam a mensagem na mesma reserva. Um crash ainda pode causar reentrega: mantenha o destino idempotente. A configuração do transporte não mudou; veja o [guia de migração](../../README.pt-BR.md#atualização-para-400).
 
 ## Configuração e uso
 
-Os exemplos usam os serviços e as variáveis da aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre os serviços antes de construir o host. Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp
 using Google.Api.Gax;
@@ -89,13 +89,11 @@ await database.SaveChangesAsync(ct);
 
 - Project ID padrão do Google Cloud e mapeamentos de GUID para tópico. Em produção, configure Application Default Credentials com acesso para publicar nos tópicos de destino. Para o emulador, configure PUBSUB_EMULATOR_HOST e o modo nativo de detecção do emulador.
 
-- Para desenvolver e executar o playground ou os testes de integração, use o SDK .NET 11 definido em [global.json](../../global.json).
-
-  Para compilar os pacotes, também é necessário suporte ao target .NET 10. Mantenha o Docker em execução. Consulte o [guia do playground](../../playground/README.pt-BR.md).
+- Para desenvolvimento, use o SDK .NET 11 de [global.json](../../global.json) e suporte ao target .NET 10. Playground e testes de integração também exigem Docker em execução. Veja o [guia do playground](../../playground/README.pt-BR.md).
 
 ## Contribuição
 
-Consulte [CONTRIBUTING.md](../../CONTRIBUTING.md) para configurar o ambiente, executar o build com Cake e seguir os padrões de testes e cobertura. As versões das dependências ficam em [Directory.Packages.props](../../Directory.Packages.props).
+Veja o ambiente, build com Cake e padrões de testes e cobertura em [CONTRIBUTING.md](../../CONTRIBUTING.md). As dependências estão em [Directory.Packages.props](../../Directory.Packages.props).
 
 ## Licença
 

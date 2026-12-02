@@ -11,7 +11,7 @@
     <PackageProjectUrl>https://www.nuget.org/packages/MVFC.Outbox.EntityFrameworkCore</PackageProjectUrl>
     <PackageTags>outbox;dotnet;csharp;efcore;entityframeworkcore;messaging;microservices</PackageTags>
     <RepositoryUrl>https://github.com/Marcus-V-Freitas/MVFC.Outbox/tree/main/src/MVFC.Outbox.EntityFrameworkCore</RepositoryUrl>
-    <Description>Shared EF Core model and optimistic concurrency adapter for Outbox storage.</Description>
+    <Description>Shared EF Core model, transactional staging, conditional relational updates and versioned Outbox persistence.</Description>
   </PropertyGroup>
 
   <ItemGroup>

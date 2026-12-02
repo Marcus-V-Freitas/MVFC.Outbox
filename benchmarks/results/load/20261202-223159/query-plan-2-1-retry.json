@@ -1,0 +1,446 @@
+{
+  "explainVersion" : "1",
+  "queryPlanner" : {
+    "namespace" : "outbox_load.outbox",
+    "parsedQuery" : {
+      "$and" : [{
+          "$or" : [{
+              "LeaseUntilUtc" : {
+                "$eq" : null
+              }
+            }, {
+              "LeaseUntilUtc" : {
+                "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+              }
+            }]
+        }, {
+          "NextAttemptAtUtc" : {
+            "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+          }
+        }, {
+          "IsTerminal" : {
+            "$not" : {
+              "$eq" : true
+            }
+          }
+        }, {
+          "Status" : {
+            "$not" : {
+              "$eq" : { "$numberInt" : "2" }
+            }
+          }
+        }]
+    },
+    "indexFilterSet" : false,
+    "queryHash" : "D35F63DB",
+    "planCacheShapeHash" : "D35F63DB",
+    "planCacheKey" : "F366C9D7",
+    "optimizationTimeMillis" : { "$numberInt" : "0" },
+    "maxIndexedOrSolutionsReached" : false,
+    "maxIndexedAndSolutionsReached" : false,
+    "maxScansToExplodeReached" : false,
+    "prunedSimilarIndexes" : false,
+    "winningPlan" : {
+      "isCached" : true,
+      "stage" : "LIMIT",
+      "limitAmount" : { "$numberInt" : "1" },
+      "inputStage" : {
+        "stage" : "FETCH",
+        "filter" : {
+          "$and" : [{
+              "$or" : [{
+                  "LeaseUntilUtc" : {
+                    "$eq" : null
+                  }
+                }, {
+                  "LeaseUntilUtc" : {
+                    "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                  }
+                }]
+            }, {
+              "NextAttemptAtUtc" : {
+                "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+              }
+            }]
+        },
+        "inputStage" : {
+          "stage" : "IXSCAN",
+          "keyPattern" : {
+            "Status" : { "$numberInt" : "-1" },
+            "Priority" : { "$numberInt" : "-1" },
+            "QueuedAtUtc" : { "$numberInt" : "1" },
+            "_id" : { "$numberInt" : "1" },
+            "IsTerminal" : { "$numberInt" : "1" }
+          },
+          "indexName" : "ix_outbox_retry",
+          "isMultiKey" : false,
+          "multiKeyPaths" : {
+            "Status" : [],
+            "Priority" : [],
+            "QueuedAtUtc" : [],
+            "_id" : [],
+            "IsTerminal" : []
+          },
+          "isUnique" : false,
+          "isSparse" : false,
+          "isPartial" : false,
+          "indexVersion" : { "$numberInt" : "2" },
+          "direction" : "forward",
+          "indexBounds" : {
+            "Status" : ["[MaxKey, 2)", "(2, MinKey]"],
+            "Priority" : ["[MaxKey, MinKey]"],
+            "QueuedAtUtc" : ["[MinKey, MaxKey]"],
+            "_id" : ["[MinKey, MaxKey]"],
+            "IsTerminal" : ["[MinKey, true)", "(true, MaxKey]"]
+          }
+        }
+      }
+    },
+    "rejectedPlans" : [{
+        "isCached" : false,
+        "stage" : "SORT",
+        "sortPattern" : {
+          "Status" : { "$numberInt" : "-1" },
+          "Priority" : { "$numberInt" : "-1" },
+          "QueuedAtUtc" : { "$numberInt" : "1" },
+          "_id" : { "$numberInt" : "1" }
+        },
+        "memLimit" : { "$numberInt" : "104857600" },
+        "limitAmount" : { "$numberInt" : "1" },
+        "type" : "simple",
+        "inputStage" : {
+          "stage" : "FETCH",
+          "filter" : {
+            "$or" : [{
+                "LeaseUntilUtc" : {
+                  "$eq" : null
+                }
+              }, {
+                "LeaseUntilUtc" : {
+                  "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                }
+              }]
+          },
+          "inputStage" : {
+            "stage" : "IXSCAN",
+            "keyPattern" : {
+              "Status" : { "$numberInt" : "1" },
+              "IsTerminal" : { "$numberInt" : "1" },
+              "NextAttemptAtUtc" : { "$numberInt" : "1" },
+              "Priority" : { "$numberInt" : "-1" },
+              "QueuedAtUtc" : { "$numberInt" : "1" }
+            },
+            "indexName" : "ix_outbox_dispatch",
+            "isMultiKey" : false,
+            "multiKeyPaths" : {
+              "Status" : [],
+              "IsTerminal" : [],
+              "NextAttemptAtUtc" : [],
+              "Priority" : [],
+              "QueuedAtUtc" : []
+            },
+            "isUnique" : false,
+            "isSparse" : false,
+            "isPartial" : false,
+            "indexVersion" : { "$numberInt" : "2" },
+            "direction" : "forward",
+            "indexBounds" : {
+              "Status" : ["[MinKey, 2)", "(2, MaxKey]"],
+              "IsTerminal" : ["[MinKey, true)", "(true, MaxKey]"],
+              "NextAttemptAtUtc" : ["[new Date(-9223372036854775808), new Date(1796250725442)]"],
+              "Priority" : ["[MaxKey, MinKey]"],
+              "QueuedAtUtc" : ["[MinKey, MaxKey]"]
+            }
+          }
+        }
+      }, {
+        "isCached" : false,
+        "stage" : "SORT",
+        "sortPattern" : {
+          "Status" : { "$numberInt" : "-1" },
+          "Priority" : { "$numberInt" : "-1" },
+          "QueuedAtUtc" : { "$numberInt" : "1" },
+          "_id" : { "$numberInt" : "1" }
+        },
+        "memLimit" : { "$numberInt" : "104857600" },
+        "limitAmount" : { "$numberInt" : "1" },
+        "type" : "simple",
+        "inputStage" : {
+          "stage" : "FETCH",
+          "filter" : {
+            "$and" : [{
+                "$or" : [{
+                    "LeaseUntilUtc" : {
+                      "$eq" : null
+                    }
+                  }, {
+                    "LeaseUntilUtc" : {
+                      "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                    }
+                  }]
+              }, {
+                "NextAttemptAtUtc" : {
+                  "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                }
+              }]
+          },
+          "inputStage" : {
+            "stage" : "IXSCAN",
+            "keyPattern" : {
+              "Status" : { "$numberInt" : "1" },
+              "Priority" : { "$numberInt" : "-1" },
+              "QueuedAtUtc" : { "$numberInt" : "1" },
+              "_id" : { "$numberInt" : "1" },
+              "IsTerminal" : { "$numberInt" : "1" }
+            },
+            "indexName" : "ix_outbox_ready",
+            "isMultiKey" : false,
+            "multiKeyPaths" : {
+              "Status" : [],
+              "Priority" : [],
+              "QueuedAtUtc" : [],
+              "_id" : [],
+              "IsTerminal" : []
+            },
+            "isUnique" : false,
+            "isSparse" : false,
+            "isPartial" : false,
+            "indexVersion" : { "$numberInt" : "2" },
+            "direction" : "forward",
+            "indexBounds" : {
+              "Status" : ["[MinKey, 2)", "(2, MaxKey]"],
+              "Priority" : ["[MaxKey, MinKey]"],
+              "QueuedAtUtc" : ["[MinKey, MaxKey]"],
+              "_id" : ["[MinKey, MaxKey]"],
+              "IsTerminal" : ["[MinKey, true)", "(true, MaxKey]"]
+            }
+          }
+        }
+      }, {
+        "isCached" : false,
+        "stage" : "SORT",
+        "sortPattern" : {
+          "Status" : { "$numberInt" : "-1" },
+          "Priority" : { "$numberInt" : "-1" },
+          "QueuedAtUtc" : { "$numberInt" : "1" },
+          "_id" : { "$numberInt" : "1" }
+        },
+        "memLimit" : { "$numberInt" : "104857600" },
+        "limitAmount" : { "$numberInt" : "1" },
+        "type" : "simple",
+        "inputStage" : {
+          "stage" : "FETCH",
+          "filter" : {
+            "$and" : [{
+                "IsTerminal" : {
+                  "$not" : {
+                    "$eq" : true
+                  }
+                }
+              }, {
+                "Status" : {
+                  "$not" : {
+                    "$eq" : { "$numberInt" : "2" }
+                  }
+                }
+              }, {
+                "NextAttemptAtUtc" : {
+                  "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                }
+              }]
+          },
+          "inputStage" : {
+            "stage" : "FETCH",
+            "filter" : {
+              "$or" : [{
+                  "LeaseUntilUtc" : {
+                    "$eq" : null
+                  }
+                }, {
+                  "LeaseUntilUtc" : {
+                    "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                  }
+                }]
+            },
+            "inputStage" : {
+              "stage" : "IXSCAN",
+              "keyPattern" : {
+                "LeaseUntilUtc" : { "$numberInt" : "1" }
+              },
+              "indexName" : "ix_outbox_lease",
+              "isMultiKey" : false,
+              "multiKeyPaths" : {
+                "LeaseUntilUtc" : []
+              },
+              "isUnique" : false,
+              "isSparse" : false,
+              "isPartial" : false,
+              "indexVersion" : { "$numberInt" : "2" },
+              "direction" : "forward",
+              "indexBounds" : {
+                "LeaseUntilUtc" : ["[null, null]", "[new Date(-9223372036854775808), new Date(1796250725442)]"]
+              }
+            }
+          }
+        }
+      }]
+  },
+  "executionStats" : {
+    "executionSuccess" : true,
+    "nReturned" : { "$numberInt" : "1" },
+    "executionTimeMillis" : { "$numberInt" : "1" },
+    "totalKeysExamined" : { "$numberInt" : "1" },
+    "totalDocsExamined" : { "$numberInt" : "1" },
+    "executionStages" : {
+      "isCached" : true,
+      "stage" : "LIMIT",
+      "nReturned" : { "$numberInt" : "1" },
+      "executionTimeMillisEstimate" : { "$numberInt" : "0" },
+      "works" : { "$numberInt" : "2" },
+      "advanced" : { "$numberInt" : "1" },
+      "needTime" : { "$numberInt" : "0" },
+      "needYield" : { "$numberInt" : "0" },
+      "saveState" : { "$numberInt" : "0" },
+      "restoreState" : { "$numberInt" : "0" },
+      "isEOF" : { "$numberInt" : "1" },
+      "limitAmount" : { "$numberInt" : "1" },
+      "inputStage" : {
+        "stage" : "FETCH",
+        "filter" : {
+          "$and" : [{
+              "$or" : [{
+                  "LeaseUntilUtc" : {
+                    "$eq" : null
+                  }
+                }, {
+                  "LeaseUntilUtc" : {
+                    "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+                  }
+                }]
+            }, {
+              "NextAttemptAtUtc" : {
+                "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+              }
+            }]
+        },
+        "nReturned" : { "$numberInt" : "1" },
+        "executionTimeMillisEstimate" : { "$numberInt" : "0" },
+        "works" : { "$numberInt" : "1" },
+        "advanced" : { "$numberInt" : "1" },
+        "needTime" : { "$numberInt" : "0" },
+        "needYield" : { "$numberInt" : "0" },
+        "saveState" : { "$numberInt" : "0" },
+        "restoreState" : { "$numberInt" : "0" },
+        "isEOF" : { "$numberInt" : "0" },
+        "docsExamined" : { "$numberInt" : "1" },
+        "alreadyHasObj" : { "$numberInt" : "0" },
+        "inputStage" : {
+          "stage" : "IXSCAN",
+          "nReturned" : { "$numberInt" : "1" },
+          "executionTimeMillisEstimate" : { "$numberInt" : "0" },
+          "works" : { "$numberInt" : "1" },
+          "advanced" : { "$numberInt" : "1" },
+          "needTime" : { "$numberInt" : "0" },
+          "needYield" : { "$numberInt" : "0" },
+          "saveState" : { "$numberInt" : "0" },
+          "restoreState" : { "$numberInt" : "0" },
+          "isEOF" : { "$numberInt" : "0" },
+          "keyPattern" : {
+            "Status" : { "$numberInt" : "-1" },
+            "Priority" : { "$numberInt" : "-1" },
+            "QueuedAtUtc" : { "$numberInt" : "1" },
+            "_id" : { "$numberInt" : "1" },
+            "IsTerminal" : { "$numberInt" : "1" }
+          },
+          "indexName" : "ix_outbox_retry",
+          "isMultiKey" : false,
+          "multiKeyPaths" : {
+            "Status" : [],
+            "Priority" : [],
+            "QueuedAtUtc" : [],
+            "_id" : [],
+            "IsTerminal" : []
+          },
+          "isUnique" : false,
+          "isSparse" : false,
+          "isPartial" : false,
+          "indexVersion" : { "$numberInt" : "2" },
+          "direction" : "forward",
+          "indexBounds" : {
+            "Status" : ["[MaxKey, 2)", "(2, MinKey]"],
+            "Priority" : ["[MaxKey, MinKey]"],
+            "QueuedAtUtc" : ["[MinKey, MaxKey]"],
+            "_id" : ["[MinKey, MaxKey]"],
+            "IsTerminal" : ["[MinKey, true)", "(true, MaxKey]"]
+          },
+          "keysExamined" : { "$numberInt" : "1" },
+          "seeks" : { "$numberInt" : "1" },
+          "dupsTested" : { "$numberInt" : "0" },
+          "dupsDropped" : { "$numberInt" : "0" }
+        }
+      }
+    }
+  },
+  "queryShapeHash" : "17FAF52374779300E6C69A4620776B4384B421A32FC4ED93F3087A8E43DE8D53",
+  "command" : {
+    "find" : "outbox",
+    "filter" : {
+      "$and" : [{
+          "Status" : {
+            "$ne" : { "$numberInt" : "2" }
+          }
+        }, {
+          "IsTerminal" : {
+            "$ne" : true
+          }
+        }, {
+          "NextAttemptAtUtc" : {
+            "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+          }
+        }, {
+          "$or" : [{
+              "LeaseUntilUtc" : null
+            }, {
+              "LeaseUntilUtc" : {
+                "$lte" : { "$date" : { "$numberLong" : "1796250725442" } }
+              }
+            }]
+        }]
+    },
+    "sort" : {
+      "Status" : { "$numberInt" : "-1" },
+      "Priority" : { "$numberInt" : "-1" },
+      "QueuedAtUtc" : { "$numberInt" : "1" },
+      "_id" : { "$numberInt" : "1" }
+    },
+    "limit" : { "$numberInt" : "1" },
+    "$db" : "outbox_load"
+  },
+  "serverInfo" : {
+    "host" : "bcc808663390",
+    "port" : { "$numberInt" : "27017" },
+    "version" : "8.0.32",
+    "gitVersion" : "f9eb55a7cc900f33a722a5b32a0fdbf54385c749"
+  },
+  "serverParameters" : {
+    "internalQueryFacetBufferSizeBytes" : { "$numberInt" : "104857600" },
+    "internalQueryFacetMaxOutputDocSizeBytes" : { "$numberInt" : "104857600" },
+    "internalLookupStageIntermediateDocumentMaxSizeBytes" : { "$numberInt" : "104857600" },
+    "internalDocumentSourceGroupMaxMemoryBytes" : { "$numberInt" : "104857600" },
+    "internalQueryMaxBlockingSortMemoryUsageBytes" : { "$numberInt" : "104857600" },
+    "internalQueryProhibitBlockingMergeOnMongoS" : { "$numberInt" : "0" },
+    "internalQueryMaxAddToSetBytes" : { "$numberInt" : "104857600" },
+    "internalDocumentSourceSetWindowFieldsMaxMemoryBytes" : { "$numberInt" : "104857600" },
+    "internalQueryFrameworkControl" : "trySbeRestricted",
+    "internalQueryPlannerIgnoreIndexWithCollationForRegex" : { "$numberInt" : "1" }
+  },
+  "ok" : { "$numberDouble" : "1.0" },
+  "$clusterTime" : {
+    "clusterTime" : { "$timestamp" : { "t" : 1796250725, "i" : 154 } },
+    "signature" : {
+      "hash" : { "$binary" : { "base64" : "VsJdhiCnX7ACgdg8fmKpcZWNpAI=", "subType" : "00" } },
+      "keyId" : { "$numberLong" : "7714838089226518534" }
+    }
+  },
+  "operationTime" : { "$timestamp" : { "t" : 1796250725, "i" : 154 } }
+}
