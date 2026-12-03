@@ -81,7 +81,7 @@ await database.SaveChangesAsync(ct);
 
 * **Semântica de entrega e limites:** `Processed` significa que o broker aceitou a mensagem; não significa que o consumidor a processou. A entrega é **pelo menos uma vez**. Consumidores devem usar `outbox-message-id` para evitar efeitos duplicados.
 
-  Defina `MaximumPayloadBytes` (padrão `1.000.000` bytes UTF-8) deixando espaço para os atributos do Pub/Sub e mantenha `LeaseDuration` maior que `PublishTimeout`.
+  Defina `Advanced.MaximumPayloadBytes` (padrão `1.000.000` bytes UTF-8) deixando espaço para os atributos do Pub/Sub e mantenha `LeaseDuration` maior que `PublishTimeout`.
 
 ## Requisitos
 

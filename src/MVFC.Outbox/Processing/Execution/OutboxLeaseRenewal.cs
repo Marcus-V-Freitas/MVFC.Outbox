@@ -50,12 +50,20 @@ internal sealed class OutboxLeaseRenewal(ProcessingContext context)
 
     private async ValueTask<bool> RecoverForRetryAsync(OutboxMessage message, int attempt, CancellationToken token)
     {
-        if (!await RecoverLeaseAsync(message, token).ConfigureAwait(false) ||
-            message.LeaseUntilUtc.GetValueOrDefault() <= LeaseNow + context.Options.ConfirmationTimeout + context.Options.InitialRetryDelay)
+        if (!await RecoverLeaseAsync(message, token).ConfigureAwait(false))
+        {
             return false;
+        }
+
+        var delay = context.RetryDelay.ForRecovery(attempt);
+
+        if (message.LeaseUntilUtc.GetValueOrDefault() <= LeaseNow + context.Options.ConfirmationTimeout + delay)
+        {
+            return false;
+        }
 
         if (attempt < context.Options.ConfirmationRetryAttempts)
-            await Task.Delay(context.RetryDelay.ForAttempt(attempt), context.Clock, token).ConfigureAwait(false);
+            await Task.Delay(delay, context.Clock, token).ConfigureAwait(false);
 
         return true;
     }

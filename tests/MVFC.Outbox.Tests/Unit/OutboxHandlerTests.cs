@@ -358,6 +358,7 @@ public sealed class OutboxHandlerTests
         var options = TestData.Options();
 
         options.HandlerRoutes.Add(_routeId, "order");
+        options.LeaseDuration = TimeSpan.FromMinutes(2);
         options.HandlerTimeout = nonpositive ? TimeSpan.Zero : options.LeaseDuration;
         options.EnableLeaseRenewal = false;
 

@@ -1,4 +1,4 @@
-﻿using MVFC.Aspire.Helpers.GcpPubSub;
+using MVFC.Aspire.Helpers.GcpPubSub;
 using MVFC.Aspire.Helpers.GcpPubSub.Models;
 using MVFC.Aspire.Helpers.Mongo;
 
@@ -49,7 +49,7 @@ public partial class Program
         var mongoApi = builder.AddDotnetProject("mongo-api", "../MVFC.Outbox.Playground.MongoDB/MVFC.Outbox.Playground.MongoDB.csproj", options => options.LaunchProfileName = "https")
                               .WithEnvironment("ConnectionStrings__Application", mongo.Resource.ConnectionStringExpression)
                               .WithEnvironment("Outbox__Mode", "ProducerOnly")
-                              .WithEnvironment("Outbox__BacklogSamplingInterval", "00:00:10")
+                              .WithEnvironment("Outbox__Advanced__BacklogSamplingInterval", "00:00:10")
                               .WithReference(pubsub).WaitFor(pubsub).WaitFor(mongo)
                               .WithHttpHealthCheck("/health/ready", endpointName: "http");
 
@@ -63,7 +63,7 @@ public partial class Program
         var mongoEfApi = builder.AddDotnetProject("mongoef-api", "../MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.csproj", options => options.LaunchProfileName = "https")
                                 .WithEnvironment("ConnectionStrings__Application", mongo.Resource.ConnectionStringExpression)
                                 .WithEnvironment("Outbox__Mode", "ProducerOnly")
-                              .WithEnvironment("Outbox__BacklogSamplingInterval", "00:00:10")
+                              .WithEnvironment("Outbox__Advanced__BacklogSamplingInterval", "00:00:10")
                                 .WithReference(pubsub).WaitFor(pubsub).WaitFor(mongo)
                                 .WithHttpHealthCheck("/health/ready", endpointName: "http");
 
@@ -77,7 +77,7 @@ public partial class Program
         var postgresApi = builder.AddDotnetProject("postgres-api", "../MVFC.Outbox.Playground.PostgreSql/MVFC.Outbox.Playground.PostgreSql.csproj", options => options.LaunchProfileName = "https")
                                  .WithReference(postgres)
                                  .WithEnvironment("Outbox__Mode", "ProducerOnly")
-                                 .WithEnvironment("Outbox__BacklogSamplingInterval", "00:00:10")
+                                 .WithEnvironment("Outbox__Advanced__BacklogSamplingInterval", "00:00:10")
                                  .WithReference(pubsub).WaitFor(pubsub).WaitFor(postgres)
                                  .WithHttpHealthCheck("/health/ready", endpointName: "http");
 

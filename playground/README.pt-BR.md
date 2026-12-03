@@ -63,6 +63,8 @@ O quarto registro executa o handler local, sem passar pelo Pub/Sub.
 
 ## Configuração
 
+Os arquivos mostram apenas opções básicas. O worker usa cinco slots por instância e a biblioteca calcula os leases. Overrides técnicos são opcionais em `Outbox:Advanced`; o AppHost usa `Outbox__Advanced__BacklogSamplingInterval` para habilitar um coletor por base. Veja a [referência](../README.pt-BR.md#operação-padrões-e-backoffice).
+
 Os tópicos ficam em **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsettings.mongo.json), [Mongo EF](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/appsettings.mongoef.json) e [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json).
 
 A configuração define somente GUID → tópico físico:

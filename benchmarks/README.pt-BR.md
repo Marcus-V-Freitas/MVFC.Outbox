@@ -6,6 +6,8 @@ Dois cenários medem custos diferentes: o **microbenchmark** mede o custo intern
 
 ## Resultados
 
+As medições publicadas são anteriores à configuração 5.0.0. Elas não medem os novos padrões de concorrência, cálculo de lease ou recuperação da persistência; preserve o fingerprint ao comparar revisões.
+
 A comparação mais recente confirmou **36.000 mensagens em 36 rodadas**, com PostgreSQL, MySQL, MongoDB Driver e MongoDB EF Core. Cada configuração teve três rodadas de mil mensagens, com 1, 2 ou 4 réplicas e quatro slots por processo.
 
 Vazão agregada das três rodadas com **quatro réplicas**, em mensagens confirmadas por segundo:

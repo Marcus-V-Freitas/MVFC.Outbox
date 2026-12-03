@@ -69,7 +69,7 @@ public sealed record Order(Guid Id, decimal Total);
 
   `UseMySql(connection)`, without a context type, uses a separate Outbox-only context.
 
-* **Retention:** the worker removes processed records in limited batches (`CleanupInterval`, `CleanupBatchSize`). MySQL does not use native TTL for this cleanup.
+* **Retention:** the worker removes processed records in limited batches (`Advanced.CleanupInterval`, `Advanced.CleanupBatchSize`). MySQL does not use native TTL for this cleanup.
 
 ## Schema initialization and existing databases
 

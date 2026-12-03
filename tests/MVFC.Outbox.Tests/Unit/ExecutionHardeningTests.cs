@@ -162,6 +162,8 @@ public sealed class ExecutionHardeningTests
         // Arrange
         await using var harness = new ExecutionHarness();
 
+        harness.Options.InitialRetryDelay = TimeSpan.FromMinutes(10);
+
         var message = TestData.Message();
 
         await harness.StageAsync(message);
@@ -199,7 +201,7 @@ public sealed class ExecutionHardeningTests
         var dispatch = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token).AsTask();
 
         await failed.Task.WaitAsync(Token);
-        (await harness.TimerAsync(due => due >= TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(2) && due != harness.Options.ConfirmationTimeout)).Fire();
+        (await harness.TimerAsync(due => due >= TimeSpan.FromMilliseconds(125) && due <= TimeSpan.FromMilliseconds(250))).Fire();
 
         var result = await dispatch;
 
@@ -320,6 +322,8 @@ public sealed class ExecutionHardeningTests
         // Arrange
         await using var harness = new ExecutionHarness();
 
+        harness.Options.InitialRetryDelay = TimeSpan.FromMinutes(10);
+
         var message = TestData.Message();
 
         await harness.StageAsync(message);
@@ -348,7 +352,7 @@ public sealed class ExecutionHardeningTests
         var dispatch = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>().DispatchAsync(cancellationToken: Token).AsTask();
 
         (await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval)).Fire();
-        (await harness.TimerAsync(due => due > TimeSpan.FromSeconds(1) && due < TimeSpan.FromSeconds(2))).Fire();
+        (await harness.TimerAsync(due => due >= TimeSpan.FromMilliseconds(125) && due <= TimeSpan.FromMilliseconds(250))).Fire();
         await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval);
         release.SetResult();
 

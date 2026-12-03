@@ -9,8 +9,16 @@ public sealed class RetryDelay(OutboxOptions options, Random random)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(attempt);
 
-        var capped = Math.Min(options.MaximumRetryDelay.TotalMilliseconds,
-            options.InitialRetryDelay.TotalMilliseconds * Math.Pow(2, Math.Min(attempt - 1, 30)));
+        return Calculate(attempt, options.InitialRetryDelay, options.MaximumRetryDelay);
+    }
+
+    internal TimeSpan ForRecovery(int attempt) =>
+        Calculate(attempt, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(2));
+
+    private TimeSpan Calculate(int attempt, TimeSpan initial, TimeSpan maximum)
+    {
+        var capped = Math.Min(maximum.TotalMilliseconds,
+            initial.TotalMilliseconds * Math.Pow(2, Math.Min(attempt - 1, 30)));
 
         return TimeSpan.FromMilliseconds(capped * (0.5 + (random.NextDouble() * 0.5)));
     }

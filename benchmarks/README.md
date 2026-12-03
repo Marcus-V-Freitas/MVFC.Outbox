@@ -6,6 +6,8 @@ Two scenarios measure different costs: the **microbenchmark** measures library o
 
 ## Results
 
+Published measurements predate configuration 5.0.0. They do not measure the new concurrency defaults, lease calculation or persistence recovery; preserve source fingerprints when comparing revisions.
+
 The latest comparison confirmed **36,000 messages across 36 trials**, covering PostgreSQL, MySQL, MongoDB Driver and MongoDB EF Core. Each configuration ran three trials of 1,000 messages with 1, 2 or 4 replicas and four slots per process.
 
 Pooled throughput from three trials with **four replicas**, in confirmed messages per second:

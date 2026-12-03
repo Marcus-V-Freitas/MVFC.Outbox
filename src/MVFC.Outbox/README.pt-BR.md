@@ -28,6 +28,21 @@ Veja a [referência de opções](../../README.pt-BR.md#operação-padrões-e-bac
 dotnet add package MVFC.Outbox
 ```
 
+## Configuração básica e avançada
+
+Na seção `Outbox`, configure modo, destinos, paralelismo, timeouts de publicação/handler, retry das mensagens e retenção. Veja o [appsettings básico e a referência avançada](../../README.pt-BR.md#operação-padrões-e-backoffice).
+
+A biblioteca calcula o lease quando não há override e usa cinco slots quando o paralelismo é `null`. O lote limita apenas admissões por dispatch manual. Recuperação de confirmação/renovação usa backoff próprio, sem depender do retry das mensagens.
+
+Ajustes técnicos ficam em `Outbox:Advanced` ou em `outbox.Options.Advanced` dentro do callback de `AddOutbox`:
+
+```csharp
+outbox.Options.Advanced.ConfirmationTimeout = TimeSpan.FromSeconds(15);
+outbox.Options.Advanced.LeaseDuration = null; // Usa o cálculo automático.
+```
+
+As propriedades antigas continuam encaminhando para o mesmo objeto avançado. Valores conflitantes entre os dois caminhos JSON são rejeitados; o builder é aplicado depois da configuração. Veja as [mudanças de comportamento em 5.0.0](../../README.pt-BR.md#atualização-para-500).
+
 ## Namespaces
 
 | Namespace | Principais tipos |

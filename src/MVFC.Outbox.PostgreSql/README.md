@@ -69,7 +69,7 @@ public sealed record Order(Guid Id, decimal Total);
 
   `UsePostgreSql(connection)`, without a context type, uses a separate Outbox-only context. It does not automatically join another context's transaction.
 
-* **Retention:** the `ConsumerProducer` worker removes processed records in limited batches (`CleanupInterval`, `CleanupBatchSize`). The expiration index supports these queries.
+* **Retention:** the `ConsumerProducer` worker removes processed records in limited batches (`Advanced.CleanupInterval`, `Advanced.CleanupBatchSize`). The expiration index supports these queries.
 
 ## Schema initialization and existing databases
 

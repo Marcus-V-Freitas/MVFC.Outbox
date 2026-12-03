@@ -32,7 +32,7 @@ public sealed class ExecutionResultTests
         persistence.ClaimAsync(
             Arg.Is<DateTime>(now => now == clock.Now.UtcDateTime),
             Arg.Is<TimeSpan>(duration => duration == options.LeaseDuration),
-            Arg.Is<int>(count => count == options.BatchSize),
+            Arg.Is<int>(count => count == Math.Min(options.BatchSize, options.MaxDegreeOfParallelism ?? 5)),
             false,
             Arg.Is<CancellationToken>(token => token == TestContext.Current.CancellationToken))
             .Returns(new[] { message });

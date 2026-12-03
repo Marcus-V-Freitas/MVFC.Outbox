@@ -63,6 +63,8 @@ The fourth record runs the local handler without going through Pub/Sub.
 
 ## Configuration
 
+Files show only basic settings. Workers use five slots per instance and the library calculates leases. Technical overrides are optional under `Outbox:Advanced`; AppHost uses `Outbox__Advanced__BacklogSamplingInterval` to enable one collector per database. See the [reference](../README.md#operations-defaults-and-backoffice).
+
 Topics live in **Outbox:Topics**: [Mongo](MVFC.Outbox.Playground.MongoDB/appsettings.mongo.json), [Mongo EF](MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore/appsettings.mongoef.json) and [PostgreSQL](MVFC.Outbox.Playground.PostgreSql/appsettings.postgres.json).
 
 Configuration defines only GUID → physical topic:

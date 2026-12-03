@@ -57,7 +57,7 @@ public sealed class OutboxTelemetryTests
         persistence.ClaimAsync(
             Arg.Is<DateTime>(now => now == FixedTimeProvider.Initial.UtcDateTime),
             Arg.Is<TimeSpan>(duration => duration == options.LeaseDuration),
-            Arg.Is<int>(count => count == options.BatchSize),
+            Arg.Is<int>(count => count == Math.Min(options.BatchSize, options.MaxDegreeOfParallelism ?? 5)),
             false,
             Arg.Is<CancellationToken>(token => token == TestContext.Current.CancellationToken))
             .Returns([message]);

@@ -69,7 +69,7 @@ public sealed record Order(Guid Id, decimal Total);
 
   `UseMySql(connection)`, sem o tipo do contexto, usa um contexto separado e exclusivo da Outbox.
 
-* **Retenção:** o worker remove registros processados em lotes limitados (`CleanupInterval`, `CleanupBatchSize`). O MySQL não usa TTL nativo para essa limpeza.
+* **Retenção:** o worker remove registros processados em lotes limitados (`Advanced.CleanupInterval`, `Advanced.CleanupBatchSize`). O MySQL não usa TTL nativo para essa limpeza.
 
 ## Inicialização de schema e bancos existentes
 

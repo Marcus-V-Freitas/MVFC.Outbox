@@ -42,7 +42,7 @@ public sealed class OutboxDispatcherTests : IDisposable
         message.LeaseUntilUtc = _clock.Now.UtcDateTime + _options.LeaseDuration;
         _persistence.ReadExecutionAsync(message.Id, Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(message);
-        _persistence.ClaimAsync(_clock.Now.UtcDateTime, _options.LeaseDuration, _options.BatchSize, false, TestContext.Current.CancellationToken)
+        _persistence.ClaimAsync(_clock.Now.UtcDateTime, _options.LeaseDuration, Math.Min(_options.BatchSize, _options.MaxDegreeOfParallelism ?? 5), false, TestContext.Current.CancellationToken)
             .Returns(new[] { message });
 
         return message;
@@ -257,7 +257,7 @@ public sealed class OutboxDispatcherTests : IDisposable
     public async Task Should_dispatch_an_empty_batch()
     {
         // Arrange
-        _persistence.ClaimAsync(_clock.Now.UtcDateTime, _options.LeaseDuration, _options.BatchSize, true, TestContext.Current.CancellationToken)
+        _persistence.ClaimAsync(_clock.Now.UtcDateTime, _options.LeaseDuration, Math.Min(_options.BatchSize, _options.MaxDegreeOfParallelism ?? 5), true, TestContext.Current.CancellationToken)
             .Returns(Array.Empty<OutboxMessage>());
 
         // Act
@@ -309,7 +309,7 @@ public sealed class OutboxDispatcherTests : IDisposable
         message.LeaseUntilUtc = clock.Now.UtcDateTime + _options.LeaseDuration;
         _persistence.ReadExecutionAsync(message.Id, Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(message);
-        _persistence.ClaimAsync(clock.Now.UtcDateTime, _options.LeaseDuration, _options.BatchSize, false, stopping.Token)
+        _persistence.ClaimAsync(clock.Now.UtcDateTime, _options.LeaseDuration, Math.Min(_options.BatchSize, _options.MaxDegreeOfParallelism ?? 5), false, stopping.Token)
             .Returns(new[] { message });
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => x.CanBeCanceled))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));

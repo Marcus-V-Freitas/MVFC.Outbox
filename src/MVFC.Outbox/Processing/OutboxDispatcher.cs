@@ -42,7 +42,7 @@ public sealed class OutboxDispatcher
         using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.dispatch");
 
         var request = new DispatchRequest(retriesFirst,
-            _context.Options.MaxDegreeOfParallelism ?? _context.Options.BatchSize, _context.Options.BatchSize);
+            _context.Options.Parallelism, _context.Options.BatchSize);
 
         return await DispatchAvailableAsync(request, cancellationToken).ConfigureAwait(false);
     }

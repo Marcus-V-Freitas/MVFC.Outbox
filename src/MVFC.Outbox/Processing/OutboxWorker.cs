@@ -25,7 +25,7 @@ public sealed class OutboxWorker(
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var slots = options.MaxDegreeOfParallelism ?? options.BatchSize;
+        var slots = options.Parallelism;
 
         return Task.WhenAll(Enumerable.Range(0, slots).Select(_ => RunSlotAsync(stoppingToken))
             .Append(RunMaintenanceAsync(stoppingToken)));

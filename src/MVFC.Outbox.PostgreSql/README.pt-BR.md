@@ -69,7 +69,7 @@ public sealed record Order(Guid Id, decimal Total);
 
   `UsePostgreSql(connection)`, sem o tipo do contexto, usa um contexto separado e exclusivo da Outbox. Ele não participa automaticamente da transação de outro contexto.
 
-* **Retenção:** o worker `ConsumerProducer` remove registros processados em lotes limitados (`CleanupInterval`, `CleanupBatchSize`). O índice de expiração auxilia essas consultas.
+* **Retenção:** o worker `ConsumerProducer` remove registros processados em lotes limitados (`Advanced.CleanupInterval`, `Advanced.CleanupBatchSize`). O índice de expiração auxilia essas consultas.
 
 ## Inicialização de schema e bancos existentes
 

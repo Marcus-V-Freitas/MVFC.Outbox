@@ -15,6 +15,8 @@ flowchart LR
     E -->|Applied or ownership lost| G[Release pipeline slot]
 ```
 
+Configuration in 5.0.0 separates basic settings from `Advanced`. Without an override, leases are calculated with a two-minute minimum and margins for execution, confirmation, clocks and an explicit heartbeat. Overrides remain subject to validation. Confirmation and renewal use their own recovery window (250 ms up to 2 s, exponential with 50–100% jitter); message retry delays do not change recovery. See the [migration guide](README.md#upgrading-to-500).
+
 ## Internal components
 
 `OutboxWorker` runs one loop per execution slot and a separate maintenance loop. Each slot calls `OutboxDispatcher`, which reserves only the work it can start. A manual call enters the same dispatcher directly.
@@ -126,7 +128,7 @@ The worker keeps independent slot loops, so even a handler that outlives several
 ## Polling, retention and batching decisions
 
 - Healthy cycles that processed work can continue immediately; cycles with no progress retain a minimum poll delay. `IdlePollMax = null` preserves fixed idle polling; a configured ceiling enables bounded exponential idle polling with jitter.
-- Each worker slot polls independently. With the defaults, `MaxDegreeOfParallelism = null` uses `BatchSize = 100`, and `PollInterval` is one second. For a production starting point, consider explicitly setting `MaxDegreeOfParallelism = 5` and `IdlePollMax = "00:00:05"`, then adjust them using observed queue latency, database capacity and replica count. A longer idle interval can delay detection of new work; after processing work, the idle backoff resets. These are configuration suggestions, not measured optimal values. The defaults remain unchanged because there is no workload measurement supporting a change. `BatchSize` limits admission per manual dispatch call; on the worker, it also supplies the slot count when no explicit parallelism is set. It is not a global concurrency limit.
+- Each slot polls independently. The default is five slots per instance, including when `MaxDegreeOfParallelism = null`; `Advanced.BatchSize` limits only manual dispatch. `Advanced.PollInterval` remains one second and `Advanced.IdlePollMax = null` keeps fixed polling. A higher idle ceiling reduces queries and may increase discovery latency. Size concurrency and polling for the database and replica count.
 - SQL cleanup can execute up to `CleanupBatchesPerCycle` batches, stopping on a partial/empty batch or cancellation. The default remains one. MongoDB retains its previous periodic cleanup: redundancy was not established for all existing uses, including controlled-clock scenarios. Its native TTL, initialization, index and administrative cleanup are unchanged.
 - **Only successfully confirmed `Processed` messages with expired `ExpiresAtUtc` are eligible for automatic removal.** Lease expiry, age, retry exhaustion and terminal failure do not authorize deletion. `ProcessedRetention` remains measured from persisted successful confirmation. Native MongoDB TTL is asynchronous; never rely on immediate physical deletion. There is no supported transition out of `Processed`.
 - E12's bulk optimization is intentionally not adopted: no validated cross-provider strategy with individual fencing/reconciliation and fewer round-trips was established. Keep individual conditional writes and bounded concurrency; do not introduce a generic batch that weakens ownership guarantees.

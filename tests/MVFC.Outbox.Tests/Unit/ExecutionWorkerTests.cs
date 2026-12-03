@@ -213,7 +213,7 @@ public sealed class ExecutionWorkerTests
 
         // Assert
         waits.Should().HaveCount(4).And.OnlyContain(due => due >= harness.Options.PollInterval && due <= harness.Options.IdlePollMax);
-        harness.Probe.Calls.Count(call => call == "claim").Should().Be(5);
+        harness.Probe.Calls.Count(call => call == "claim").Should().Be(4 + (explicitParallelism ? 1 : 5));
     }
 
     [Fact]

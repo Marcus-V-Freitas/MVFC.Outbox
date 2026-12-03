@@ -81,7 +81,7 @@ await database.SaveChangesAsync(ct);
 
 * **Delivery semantics & quotas:** `Processed` means the broker accepted the message; it does not mean a consumer processed it. Delivery is **at least once**. Consumers must use `outbox-message-id` to prevent duplicate effects.
 
-  Set `MaximumPayloadBytes` (default `1,000,000` UTF-8 bytes) to leave room for Pub/Sub attributes, and keep `LeaseDuration` greater than `PublishTimeout`.
+  Set `Advanced.MaximumPayloadBytes` (default `1,000,000` UTF-8 bytes) to leave room for Pub/Sub attributes, and keep `LeaseDuration` greater than `PublishTimeout`.
 
 ## Requirements
 

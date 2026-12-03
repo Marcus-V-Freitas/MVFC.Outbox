@@ -244,32 +244,54 @@ Configure [OutboxOptions](src/MVFC.Outbox/Configuration/OutboxOptions.cs) na se�
 | `Mode` | `ProducerOnly` | Grava publicações na base. `ConsumerProducer` também inicia processamento e limpeza. |
 | `Topics` | `{}` | GUID do destino → nome físico do tópico no broker. Apenas o GUID é persistido. |
 | `HandlerRoutes` | `{}` | GUID do destino → alias estável do agregado registrado com `MapAggregate`, como `order`. |
-| `EnableLeaseRenewal` | `true` | Renova automaticamente as reservas de mensagens (leases). Desabilitar a renovação mantém a mesma pipeline e limita a execução ao lease existente. |
-| `LeaseRenewalInterval` | `null` | `null` usa um terço de `LeaseDuration`; renova apenas reservas que ainda não expiraram. É ignorado quando a renovação está desabilitada. |
-| `ClockSkewTolerance` | `00:00:00` | Margem não negativa para diferenças entre relógios UTC; mantenha os hosts sincronizados. Reservas subtraem a margem do horário atual; gravações pelo responsável pela reserva somam a margem. |
-| `ConfirmationRetryAttempts` | `3` | Total máximo de tentativas, incluindo a primeira, para gravar o mesmo resultado ou recuperar uma falha transitória de renovação do lease. Não reexecuta o handler nem espera após a última tentativa malsucedida. |
-| `ShutdownDrainTimeout` | `00:00:20` | Prazo máximo para aguardar o trabalho em andamento durante o encerramento. Configure prazos maiores no host e no orquestrador. |
-| `InfrastructureBackoffMax` | `00:00:30` | Atraso máximo após falhas de infraestrutura. O atraso cresce de forma exponencial com variação aleatória (jitter) e deve ser no mínimo `PollInterval`. |
-| `IdlePollMax` | `null` | `null` mantém um intervalo fixo entre consultas quando não há trabalho. Se definido, limita esse intervalo e deve ser no mínimo `PollInterval`. |
-| `CleanupBatchesPerCycle` | `1` | Máximo de lotes de limpeza por ciclo SQL; MongoDB mantém o comportamento atual. |
 | `FailureClassifier` | `null` | Delegate C# opcional para falhas transitórias, permanentes ou incertas; não é configuração JSON. Se lançar exceção, registra o erro do classificador e mantém a falha original retentável. |
-| `BatchSize` | `100` | Máximo de mensagens reservadas entre todas as janelas de processamento de um ciclo. |
-| `MaxDegreeOfParallelism` | `null` | Máximo de operações simultâneas por dispatcher; `null` usa `BatchSize`. Não garante ordenação nem limita a concorrência entre réplicas. |
-| `ConfirmationTimeout` | `00:00:10` | Timeout cooperativo para persistir o resultado do processamento; também reserva essa margem dentro do lease. |
-| `BacklogSamplingInterval` | `null` | Intervalo para medir as mensagens na fila (backlog); `null` desabilita a coleta. Habilite apenas um coletor por base compartilhada, inclusive no modo `ProducerOnly`. |
-| `MaximumEnqueueBatchSize` | `1000` | Máximo de mensagens (`entidades × destinos`) aceitas em uma requisição de enfileiramento. |
-| `MaximumPayloadBytes` | `1000000` | Bytes do payload JSON UTF-8 por mensagem; os metadados do broker ocupam espaço adicional. |
+| `MaxDegreeOfParallelism` | `null` → `5` | Operações simultâneas por instância. Independente de `Advanced.BatchSize`; não garante ordenação nem limita outras réplicas. |
 | `MaximumAttempts` | `10` | Falhas persistidas, incluindo a primeira, antes de interromper os retries automáticos. A mensagem permanece disponível para backoffice. |
-| `FreshBatchesBeforeRetry` | `4` | Ciclos priorizando mensagens novas antes de um ciclo priorizando retries; o prazo do retry precisa ter vencido. |
-| `PollInterval` | `00:00:01` | Atraso mínimo quando não há progresso; também é o atraso inicial após falhas. O processamento pode continuar imediatamente enquanto houver progresso. |
-| `LeaseDuration` | `00:02:00` | Duração da reserva exclusiva da mensagem. Se a reserva for abandonada, a mensagem pode ser reservada novamente após a expiração. |
 | `PublishTimeout` | `00:00:30` | Timeout cooperativo da publicação por mensagem; não cancela o token do worker. |
 | `HandlerTimeout` | `00:00:30` | Timeout cooperativo do handler customizado por mensagem; não cancela o token do worker. |
 | `InitialRetryDelay` | `00:00:05` | Janela inicial de atraso para retries; ela cresce de forma exponencial. Uma variação aleatória (jitter) seleciona entre 50% e 100% dessa janela. |
 | `MaximumRetryDelay` | `00:15:00` | Limite superior da janela de retry exponencial, antes do jitter. |
 | `ProcessedRetention` | `7.00:00:00` | Retenção de mensagens processadas com sucesso, contada da conclusão. Não expira mensagens pendentes ou com erro. |
-| `CleanupInterval` | `00:05:00` | Intervalo entre varreduras do worker para limpar mensagens processadas expiradas, em todos os provedores. |
-| `CleanupBatchSize` | `1000` | Máximo de registros removidos por varredura do worker. O TTL nativo do MongoDB atua independentemente desse limite. |
+
+<details>
+<summary>Referência avançada e exemplo opcional</summary>
+
+Acrescente apenas os ajustes necessários ao bloco `Outbox` existente. As chaves antigas na raiz continuam aceitas. Valores diferentes para a mesma opção na raiz e em `Advanced` causam erro na inicialização; valores iguais são aceitos. O builder C# é aplicado depois da configuração.
+
+| Configuração | Padrão | Efeito |
+|---|---|---|
+| `Advanced.EnableLeaseRenewal` | `true` | Renova automaticamente as reservas de mensagens (leases). Desabilitar a renovação mantém a mesma pipeline e limita a execução ao lease existente. |
+| `Advanced.LeaseRenewalInterval` | `null` | `null` usa um terço de `LeaseDuration`; renova apenas reservas que ainda não expiraram. É ignorado quando a renovação está desabilitada. |
+| `Advanced.ClockSkewTolerance` | `00:00:00` | Margem não negativa para diferenças entre relógios UTC; mantenha os hosts sincronizados. Reservas subtraem a margem do horário atual; gravações pelo responsável pela reserva somam a margem. |
+| `Advanced.ConfirmationRetryAttempts` | `3` | Total máximo de tentativas, incluindo a primeira, para gravar o mesmo resultado ou recuperar uma falha transitória de renovação do lease. Não reexecuta o handler nem espera após a última tentativa malsucedida. |
+| `Advanced.ShutdownDrainTimeout` | `00:00:20` | Prazo máximo para aguardar o trabalho em andamento durante o encerramento. Configure prazos maiores no host e no orquestrador. |
+| `Advanced.InfrastructureBackoffMax` | `00:00:30` | Atraso máximo após falhas de infraestrutura. O atraso cresce de forma exponencial com variação aleatória (jitter) e deve ser no mínimo `PollInterval`. |
+| `Advanced.IdlePollMax` | `null` | `null` mantém um intervalo fixo entre consultas quando não há trabalho. Se definido, limita esse intervalo e deve ser no mínimo `PollInterval`. |
+| `Advanced.CleanupBatchesPerCycle` | `1` | Máximo de lotes de limpeza por ciclo SQL; MongoDB mantém o comportamento atual. |
+| `Advanced.BatchSize` | `100` | Máximo de admissões por chamada manual de dispatch. Não define a concorrência do worker. |
+| `Advanced.ConfirmationTimeout` | `00:00:10` | Timeout cooperativo para persistir o resultado do processamento; também reserva essa margem dentro do lease. |
+| `Advanced.BacklogSamplingInterval` | `null` | Intervalo para medir as mensagens na fila (backlog); `null` desabilita a coleta. Habilite apenas um coletor por base compartilhada, inclusive no modo `ProducerOnly`. |
+| `Advanced.MaximumEnqueueBatchSize` | `1000` | Máximo de mensagens (`entidades × destinos`) aceitas em uma requisição de enfileiramento. |
+| `Advanced.MaximumPayloadBytes` | `1000000` | Bytes do payload JSON UTF-8 por mensagem; os metadados do broker ocupam espaço adicional. |
+| `Advanced.FreshBatchesBeforeRetry` | `4` | Ciclos priorizando mensagens novas antes de um ciclo priorizando retries; o prazo do retry precisa ter vencido. |
+| `Advanced.PollInterval` | `00:00:01` | Atraso mínimo quando não há progresso; também é o atraso inicial após falhas. O processamento pode continuar imediatamente enquanto houver progresso. |
+| `Advanced.LeaseDuration` | `null` (calculado) | Reserva com mínimo de dois minutos, ajustada aos timeouts, confirmação, relógio e heartbeat explícito. Um valor informado é respeitado e validado. |
+| `Advanced.CleanupInterval` | `00:05:00` | Intervalo entre varreduras do worker para limpar mensagens processadas expiradas, em todos os provedores. |
+| `Advanced.CleanupBatchSize` | `1000` | Máximo de registros removidos por varredura do worker. O TTL nativo do MongoDB atua independentemente desse limite. |
+
+```json
+{
+  "Outbox": {
+    "Advanced": {
+      "ClockSkewTolerance": "00:00:02",
+      "ShutdownDrainTimeout": "00:00:20",
+      "ConfirmationTimeout": "00:00:10",
+      "BacklogSamplingInterval": "00:00:30"
+    }
+  }
+}
+```
+</details>
 
 Quantidades e durações devem ser positivas; propriedades anuláveis aceitam `null`. Use `hh:mm:ss` para durações e `d.hh:mm:ss` quando incluir dias. Defina `MaximumRetryDelay` maior ou igual a `InitialRetryDelay`.
 
@@ -279,39 +301,19 @@ Quantidades e durações devem ser positivas; propriedades anuláveis aceitam `n
 
 Os timeouts dependem de a operação respeitar o cancelamento. Eles não conseguem parar à força um handler ou uma operação que ignore o token.
 
-Este exemplo completo de `appsettings` corresponde aos três playgrounds. Ele define `ProducerOnly` e cinco operações simultâneas; o padrão de concorrência da biblioteca é `null`. Configure pelo menos um tópico ou uma rota de handler.
-
-Os GUIDs não podem ser vazios e os valores precisam estar preenchidos.
+O exemplo básico corresponde aos playgrounds. Configure pelo menos um destino, com GUID não vazio e valor preenchido:
 
 ```json
 {
   "Outbox": {
     "Mode": "ProducerOnly",
-    "BatchSize": 100,
     "MaxDegreeOfParallelism": 5,
-    "EnableLeaseRenewal": true,
-    "LeaseRenewalInterval": null,
-    "ClockSkewTolerance": "00:00:00",
-    "ConfirmationRetryAttempts": 3,
-    "ShutdownDrainTimeout": "00:00:20",
-    "InfrastructureBackoffMax": "00:00:30",
-    "IdlePollMax": null,
-    "CleanupBatchesPerCycle": 1,
-    "ConfirmationTimeout": "00:00:10",
-    "BacklogSamplingInterval": null,
-    "MaximumEnqueueBatchSize": 1000,
-    "MaximumPayloadBytes": 1000000,
-    "MaximumAttempts": 10,
-    "FreshBatchesBeforeRetry": 4,
-    "PollInterval": "00:00:01",
-    "LeaseDuration": "00:02:00",
     "PublishTimeout": "00:00:30",
     "HandlerTimeout": "00:00:30",
+    "MaximumAttempts": 10,
     "InitialRetryDelay": "00:00:05",
     "MaximumRetryDelay": "00:15:00",
     "ProcessedRetention": "7.00:00:00",
-    "CleanupInterval": "00:05:00",
-    "CleanupBatchSize": 1000,
     "Topics": {
       "78214bd7-451a-4896-88be-08d7fcfdc32a": "orders-created",
       "3b914e8e-e144-4f70-a520-e7d30dbe5bca": "orders-audited",
@@ -321,9 +323,7 @@ Os GUIDs não podem ser vazios e os valores precisam estar preenchidos.
       "a6d21ecc-9cd9-4486-8174-e7f3cae7acb8": "order"
     },
     "PubSub": {
-      "ProjectId": "outbox-playground",
-      "EmulatorDetection": "EmulatorOrProduction",
-      "AutoProvision": false
+      "ProjectId": "outbox-playground"
     }
   }
 }
@@ -400,6 +400,14 @@ A conclusão ainda depende do prazo de encerramento do host e de o processo não
 O cancelamento é cooperativo: handlers precisam passar o token recebido às operações de I/O. A API de envio inline do Wolverine não permite cancelar um envio já iniciado; por isso, a biblioteca aguarda sua conclusão. Configure timeouts adequados no cliente de transporte.
 
 Um timeout não comprova que um efeito externo falhou ou foi desfeito. Use o ID estável da mensagem para manter os efeitos idempotentes: repetir a mensagem não deve repetir seu efeito. Isso é especialmente necessário quando a execução pode ultrapassar o lease.
+
+## Atualização para 5.0.0
+
+- A concorrência padrão é **cinco slots por instância**, independente de `BatchSize`. Se dependia do antigo fallback para o lote, informe `MaxDegreeOfParallelism` explicitamente.
+- Sem override, o lease é calculado: duas vezes a soma do maior timeout aplicável, confirmação e duas margens de relógio, com mínimo de dois minutos. Um heartbeat explícito pode exigir duração maior. Overrides de lease continuam sendo validados; não são corrigidos silenciosamente.
+- A confirmação e a recuperação de renovação usam backoff próprio: janela inicial de 250 ms, crescimento exponencial, teto de dois segundos e jitter de 50–100%. `InitialRetryDelay` e `MaximumRetryDelay` controlam apenas o reagendamento das mensagens.
+- Os ajustes técnicos ficam em `Outbox:Advanced` ou `options.Advanced` no builder. Propriedades e chaves antigas continuam aceitas e compartilham os mesmos valores. Conflitos entre formatos são rejeitados antes de iniciar o host.
+- `Outbox__Advanced__ConfirmationTimeout=00:00:15` exemplifica o novo caminho por variável de ambiente. Não é necessária migração de dados ou schema por esta mudança de configuração. Configure o prazo do host e do orquestrador acima de `Advanced.ShutdownDrainTimeout`.
 
 ## Atualização para 4.0.0
 

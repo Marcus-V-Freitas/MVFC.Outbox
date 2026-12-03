@@ -21,6 +21,8 @@ public sealed class ExecutionConfigurationTests
         // Arrange
         var options = TestData.Options();
 
+        options.LeaseDuration = TimeSpan.FromMinutes(2);
+
         Action<OutboxOptions>[] invalidate =
         [
             value => value.ConfirmationRetryAttempts = 0,
@@ -51,6 +53,8 @@ public sealed class ExecutionConfigurationTests
         // Arrange
         var options = TestData.Options();
 
+        options.LeaseDuration = TimeSpan.FromMinutes(2);
+
         options.EnableLeaseRenewal = false;
         options.LeaseRenewalInterval = TimeSpan.FromSeconds(seconds);
 
@@ -70,6 +74,8 @@ public sealed class ExecutionConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
+        options.LeaseDuration = TimeSpan.FromMinutes(2);
 
         options.EnableLeaseRenewal = false;
         options.HandlerRoutes.Add(Guid.NewGuid(), "order");
@@ -96,6 +102,8 @@ public sealed class ExecutionConfigurationTests
     {
         // Arrange
         var options = TestData.Options();
+
+        options.LeaseDuration = TimeSpan.FromMinutes(2);
 
         options.PublishTimeout = options.LeaseDuration * 2;
         options.HandlerRoutes.Add(Guid.NewGuid(), "order");

@@ -28,6 +28,21 @@ See the [options reference](../../README.md#operations-defaults-and-backoffice) 
 dotnet add package MVFC.Outbox
 ```
 
+## Basic and advanced configuration
+
+Under `Outbox`, configure mode, destinations, parallelism, publication/handler timeouts, message retries and retention. See the [basic appsettings and advanced reference](../../README.md#operations-defaults-and-backoffice).
+
+The library calculates leases without an override and uses five slots when parallelism is `null`. Batch size limits admissions only for manual dispatch. Confirmation/renewal recovery uses its own backoff, independent of message retries.
+
+Technical overrides live under `Outbox:Advanced` or `outbox.Options.Advanced` inside the `AddOutbox` callback:
+
+```csharp
+outbox.Options.Advanced.ConfirmationTimeout = TimeSpan.FromSeconds(15);
+outbox.Options.Advanced.LeaseDuration = null; // Uses automatic calculation.
+```
+
+Legacy properties forward to the same advanced object. Conflicting JSON paths are rejected; the builder runs after configuration. See the [5.0.0 behavior changes](../../README.md#upgrading-to-500).
+
 ## Namespaces
 
 | Namespace | Main types |

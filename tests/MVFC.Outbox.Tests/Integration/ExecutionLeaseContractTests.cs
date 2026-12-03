@@ -248,7 +248,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
 
         var delay = await clock.NextTimerAsync(Token);
 
-        while (delay.DueTime < TimeSpan.FromSeconds(2) || delay.DueTime > TimeSpan.FromSeconds(5))
+        while (delay.DueTime < TimeSpan.FromMilliseconds(125) || delay.DueTime > TimeSpan.FromMilliseconds(250))
             delay = await clock.NextTimerAsync(Token);
         delay.Fire();
 

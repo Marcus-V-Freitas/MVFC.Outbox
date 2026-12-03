@@ -116,7 +116,10 @@ public static class OutboxServiceCollectionExtensions
     {
         var options = new OutboxOptions();
 
-        configuration.GetSection("Outbox").Bind(options);
+        var section = configuration.GetSection("Outbox");
+
+        OutboxConfiguration.Validate(section);
+        section.Bind(options);
 
         LoadDestinations(configuration.GetSection("Outbox:Topics"), options.Topics, "topic");
         LoadDestinations(configuration.GetSection("Outbox:HandlerRoutes"), options.HandlerRoutes, "handler route");

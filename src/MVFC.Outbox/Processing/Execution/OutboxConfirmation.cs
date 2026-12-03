@@ -38,7 +38,7 @@ internal sealed class OutboxConfirmation(ProcessingContext context)
             }
 
             if (attempt < context.Options.ConfirmationRetryAttempts)
-                await Task.Delay(context.RetryDelay.ForAttempt(attempt), context.Clock, token).ConfigureAwait(false);
+                await Task.Delay(context.RetryDelay.ForRecovery(attempt), context.Clock, token).ConfigureAwait(false);
         }
 
         return new OutboxDispatchResult(1, 0, 0, 1);

@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-03
+
+### Compatibility
+
+- Default concurrency is five slots per instance, independent of `BatchSize`. Set `MaxDegreeOfParallelism` explicitly to retain an application's previous concurrency.
+- Leases are calculated when omitted; explicit durations remain validated. Confirmation and renewal recovery use their own backoff, independent of message retry delays. See the [migration guide](README.md#upgrading-to-500).
+
+### Added
+
+- Optional `Outbox:Advanced` configuration and `OutboxAdvancedOptions` for technical overrides. Existing flat keys and C# properties share the same values; conflicting configuration paths fail startup.
+
+### Changed
+
+- Simplify all three playground configurations and document basic settings, calculated leases, advanced overrides and environment variables in English and Portuguese.
+
+### Validation
+
+- `dotnet cake`: 481 tests pass; all eight packages retain 100% line and branch coverage. .NET 10/11 builds without warnings. Cake, dependencies and coverage filters are unchanged.
+
 ## [4.1.0] - 2026-12-02
 
 ### Changed
@@ -174,6 +193,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[5.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v5.0.0
 [4.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.1.0
 [4.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.0.0
 [3.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v3.0.0

@@ -102,7 +102,7 @@ public sealed class ExecutionOwnershipFailureTests
         (await harness.TimerAsync(due => due == harness.Options.LeaseRenewalInterval)).Fire();
 
         for (var attempt = 1; attempt < attempts; attempt++)
-            (await harness.TimerAsync(due => due > TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(4))).Fire();
+            (await harness.TimerAsync(due => due >= TimeSpan.FromMilliseconds(125) && due <= TimeSpan.FromMilliseconds(500))).Fire();
 
         var result = await dispatch;
 
@@ -170,7 +170,7 @@ public sealed class ExecutionOwnershipFailureTests
                 });
 
             if (scenario == "margin")
-                harness.Clock.Now += TimeSpan.FromSeconds(28);
+                harness.Clock.Now += harness.Options.LeaseDuration - harness.Options.ConfirmationTimeout - TimeSpan.FromMilliseconds(100);
 
             throw new IOException("renewal unavailable");
         };
