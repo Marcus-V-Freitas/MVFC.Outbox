@@ -23,7 +23,7 @@ dotnet add package MVFC.Outbox.MySql
 
 ## Configuração e uso
 
-Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMySQL` e mapeie `model.AddOutbox()` em `OnModelCreating`.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMySQL` e mapeie `model.AddOutboxTable()` em `OnModelCreating`.
 
 Resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo de injeção de dependência (DI).
 
@@ -58,7 +58,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Order>().HasKey(order => order.Id);
-        model.AddOutbox().ToTable("outbox");
+        model.AddOutboxTable();
     }
 }
 
@@ -91,7 +91,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 
   Execute uma vez por etapa de deploy com credenciais que permitam criar tabelas e índices (DDL).
 
-* **Bancos existentes:** `InitializeAsync` não adiciona colunas em tabelas já criadas. Antes de implantar versões com `DestinationKind` (`Transport = 0`, `Handler = 1`), `ProjectId` e `AttributesJson`, aplique uma migration revisada ou o DDL equivalente (apenas para colunas ausentes):
+* **Bases anteriores às colunas de metadados:** apenas se ainda faltarem `DestinationKind`, `ProjectId` ou `AttributesJson`, adicione as colunas ausentes abaixo. Depois execute a migração 6.0.0. Para uma base 5.x completa, use diretamente a migração 6.0.0.
 
 ```sql
 ALTER TABLE outbox
@@ -108,6 +108,21 @@ ALTER TABLE outbox
 - **Concorrência:** linhas bloqueadas são puladas. Prioridade e antiguidade ordenam as disponíveis, sem garantir a ordem de conclusão.
 
 Execute a inicialização de schema para adicionar `ix_outbox_ready` e `ix_outbox_retry`; use suas migrations ao personalizar a tabela. A aplicação controla sua transação e seu nível de isolamento.
+
+## Atualização para 6.0.0
+
+Pare produtores, workers e escritas administrativas; faça backup antes de migrar. O script abaixo parte do schema padrão 5.x. Use sua migration para tabelas, schemas ou campos físicos personalizados. Recompile os consumidores com `EventType`, `Attributes`, `RetryCount` e `Error`. Veja o [contrato e o rollback](../../README.pt-BR.md#atualização-para-600).
+
+```sql
+ALTER TABLE outbox
+    RENAME COLUMN `TopicId` TO `EventType`,
+    RENAME COLUMN `AttributesJson` TO `Attributes`,
+    RENAME COLUMN `Attempts` TO `RetryCount`,
+    RENAME COLUMN `LastErrorCode` TO `Error`,
+    ADD COLUMN `ClaimedAtUtc` datetime(6) NULL;
+```
+
+Execute uma vez sobre a tabela 5.x, antes de iniciar a versão 6. O inicializador cria tabelas novas, mas não aplica esta migração a tabelas existentes. `ClaimedAtUtc` fica nulo nos registros antigos; o próximo claim o preenche. Os índices existentes são mantidos.
 
 ## Requisitos
 

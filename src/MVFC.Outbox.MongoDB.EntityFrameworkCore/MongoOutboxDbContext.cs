@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using MongoDB.EntityFrameworkCore.Extensions;
-using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Messages;
 
 namespace MVFC.Outbox.MongoDB.EntityFrameworkCore;
@@ -8,10 +7,12 @@ namespace MVFC.Outbox.MongoDB.EntityFrameworkCore;
 public sealed class MongoOutboxDbContext(DbContextOptions<MongoOutboxDbContext> options, MongoOutboxOptions mongoOptions)
     : DbContext(options)
 {
+    private readonly MongoOutboxOptions _mongoOptions = mongoOptions;
+
     public DbSet<OutboxMessage> Messages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.AddOutbox().ToCollection(mongoOptions.CollectionName);
+        modelBuilder.AddOutboxCollection(_mongoOptions.CollectionName);
     }
 }

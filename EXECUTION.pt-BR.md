@@ -6,6 +6,8 @@ Os quatro provedores implementam o contrato de execução obrigatório [IOutboxE
 
 A configuração 5.0.0 separa opções básicas de `Advanced`. Sem override, o lease é calculado com mínimo de dois minutos e margens para execução, confirmação, relógio e heartbeat explícito. Overrides continuam sujeitos à validação. Confirmação e renovação usam janela de recuperação própria (250 ms até 2 s, exponencial com jitter de 50–100%); os atrasos de retry das mensagens não alteram essa recuperação. Veja a [migração](README.pt-BR.md#atualização-para-500).
 
+Na versão 6.0.0, os campos do registro foram renomeados e `ClaimedAtUtc` registra a aquisição sem substituir token, validade do lease ou versão. O protocolo de execução permanece o mesmo. Aplique a [migração de dados](README.pt-BR.md#atualização-para-600) antes de atualizar os workers.
+
 ## Componentes internos
 
 `OutboxWorker` mantém um ciclo por slot de execução e outro ciclo para manutenção. Cada slot chama `OutboxDispatcher`, que reserva apenas o trabalho que consegue iniciar. Uma chamada manual entra diretamente no mesmo dispatcher.
@@ -90,7 +92,7 @@ Um sucesso retornado não vira cancelamento porque o token foi sinalizado depois
 
 Falhas de confirmação repetem somente a persistência, até `ConfirmationRetryAttempts`, mantendo a aquisição. Cada tentativa tem `ConfirmationTimeout`, contexto novo e leitura da propriedade; quando habilitada, a renovação antecede a escrita. Se o commit ocorreu e a resposta se perdeu, a leitura reconcilia o estado. Para erros, também verifica tentativas, código e prazo de retentativa fixado para aquela transição. Propriedade ausente, alterada ou vencida impede escrita. Resultado inconclusivo fica sujeito à recuperação normal do lease. Sem adicionar um comprovante de transição ao schema, não se pode identificar genericamente toda intervenção administrativa concorrente; a recuperação não readquire nem executa o handler.
 
-`Attempts` conta falhas persistidas. Reserva, heartbeat e retry exclusivo de confirmação não incrementam o contador. Crash antes do handler, durante execução ou depois do efeito externo deixa a aquisição recuperável após expiração. Recuperações causadas apenas por crash podem se repetir indefinidamente: distinguir atomicamente essas fronteiras exigiria outro estado durável, fora desta entrega sem migração. Acompanhe falhas recorrentes e use o backoffice quando necessário.
+`RetryCount` conta falhas persistidas. Reserva, heartbeat e retry exclusivo de confirmação não incrementam o contador. Crash antes do handler, durante execução ou depois do efeito externo deixa a aquisição recuperável após expiração. Recuperações causadas apenas por crash podem se repetir indefinidamente: distinguir atomicamente essas fronteiras exigiria outro estado durável, fora desta entrega sem migração. Acompanhe falhas recorrentes e use o backoffice quando necessário.
 
 A garantia continua **at least once**. Existe uma janela entre o efeito externo e sua confirmação persistida; use o ID estável da mensagem como chave de idempotência quando o destino permitir. Aceite do broker confirma publicação, não consumo. Perda do lease não interrompe fisicamente um handler antigo.
 
@@ -104,7 +106,7 @@ outbox.Options.FailureClassifier = exception => exception is InvalidDataExceptio
 
 `null` preserva exceções de execução retentáveis. Falha permanente gera erro terminal; resultado incerto mantém retentativas conforme at least once. Falhas de reserva/limpeza usam backoff exponencial limitado com jitter, sem consumir tentativas de mensagens, voltando ao intervalo normal após ciclo saudável. A prioridade estrita é intencional: fluxo contínuo de alta prioridade pode postergar prioridades menores. A alternância entre novas mensagens e retries permanece.
 
-Se o classificador lançar exceção, o evento `1005` registra essa exceção e o ID da mensagem, sem adicionar o payload. A classificação usa `Transient` como fallback e mantém o código do erro original da execução. O fluxo normal de confirmação ainda verifica a propriedade do lease e incrementa `Attempts` apenas quando grava a falha. Os limites de tentativas e as regras de cancelamento continuam valendo; outra mensagem pode continuar sendo processada.
+Se o classificador lançar exceção, o evento `1005` registra essa exceção e o ID da mensagem, sem adicionar o payload. A classificação usa `Transient` como fallback e mantém o código do erro original da execução. O fluxo normal de confirmação ainda verifica a propriedade do lease e incrementa `RetryCount` apenas quando grava a falha. Os limites de tentativas e as regras de cancelamento continuam valendo; outra mensagem pode continuar sendo processada.
 
 ## Encerramento e limites
 

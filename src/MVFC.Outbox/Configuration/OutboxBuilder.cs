@@ -8,6 +8,8 @@ namespace MVFC.Outbox.Configuration;
 
 public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions options, AggregateRegistry aggregates)
 {
+    private readonly AggregateRegistry _aggregates = aggregates;
+
     public IServiceCollection Services { get; } = services;
 
     public OutboxOptions Options { get; } = options;
@@ -23,7 +25,7 @@ public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions opt
     public OutboxBuilder Handle<TMessage, THandler>()
         where THandler : class, IOutboxHandler<TMessage>
     {
-        var alias = aggregates.Get(typeof(TMessage)).AggregateType;
+        var alias = _aggregates.Get(typeof(TMessage)).AggregateType;
 
         if (!Handlers.TryAdd(alias, OutboxHandlerInvoker.InvokeAsync<TMessage, THandler>))
         {
@@ -51,7 +53,7 @@ public sealed class OutboxBuilder(IServiceCollection services, OutboxOptions opt
 
     public OutboxBuilder MapAggregate<T, TId>(Func<T, TId> aggregateId, string aggregateType)
     {
-        aggregates.Map(aggregateId, aggregateType);
+        _aggregates.Map(aggregateId, aggregateType);
 
         return this;
     }

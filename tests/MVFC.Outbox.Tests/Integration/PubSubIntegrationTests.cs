@@ -26,6 +26,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class PubSubIntegrationTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -195,7 +197,7 @@ public sealed class PubSubIntegrationTests(InfrastructureFixture fixture)
 
         var message = TestData.Message();
 
-        message.AttributesJson = json;
+        message.Attributes = json;
         await scope.ServiceProvider.GetRequiredService<IOutboxPersistence>().StageAsync([message], Token);
 
         // Act
@@ -206,7 +208,7 @@ public sealed class PubSubIntegrationTests(InfrastructureFixture fixture)
 
         var error = (await scope.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
 
-        error.LastErrorCode.Should().Be(nameof(System.Text.Json.JsonException));
+        error.Error.Should().Be(nameof(System.Text.Json.JsonException));
         error.IsTerminal.Should().BeFalse();
         await host.StopAsync(Token);
     }
@@ -233,7 +235,7 @@ public sealed class PubSubIntegrationTests(InfrastructureFixture fixture)
         var errors = await scope.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token);
 
         errors.Should().ContainSingle();
-        errors.Single().LastErrorCode.Should().Be(nameof(RpcException));
+        errors.Single().Error.Should().Be(nameof(RpcException));
         errors.Single().NextAttemptAtUtc.Should().BeAfter(FixedTimeProvider.Initial.UtcDateTime);
         errors.Single().ExpiresAtUtc.Should().BeNull();
         await host.StopAsync(Token);
@@ -272,7 +274,7 @@ public sealed class PubSubIntegrationTests(InfrastructureFixture fixture)
             builder.MapAggregate<TestOrder, Guid>(x => x.Id, "order");
             builder.UseMongoDB(options =>
             {
-                options.ConnectionString = fixture.Mongo.GetConnectionString();
+                options.ConnectionString = _fixture.Mongo.GetConnectionString();
                 options.DatabaseName = "outbox_pubsub";
             });
             builder.UseGcpPubSub(options =>

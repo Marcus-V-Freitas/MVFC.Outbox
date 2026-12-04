@@ -8,11 +8,15 @@ namespace MVFC.Outbox.Playground.MongoDB;
 /// <summary>The business effect and the receipt are committed together so a redelivery does not repeat the effect.</summary>
 public sealed class ProcessOrderHandler(IMongoClient client, MongoOutboxOptions options) : IOutboxHandler<Order>
 {
+    private readonly IMongoClient _client = client;
+
+    private readonly MongoOutboxOptions _options = options;
+
     public async ValueTask HandleAsync(OutboxHandlerContext<Order> context, CancellationToken cancellationToken)
     {
-        var database = client.GetDatabase(options.DatabaseName);
+        var database = _client.GetDatabase(_options.DatabaseName);
 
-        using var session = await client.StartSessionAsync(cancellationToken: cancellationToken);
+        using var session = await _client.StartSessionAsync(cancellationToken: cancellationToken);
 
         session.StartTransaction();
 

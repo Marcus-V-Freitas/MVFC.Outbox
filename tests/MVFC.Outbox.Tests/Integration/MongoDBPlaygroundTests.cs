@@ -16,6 +16,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class MongoDBPlaygroundTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -71,7 +73,7 @@ public sealed class MongoDBPlaygroundTests(InfrastructureFixture fixture)
             orderMessages.Count(message => message.DestinationKind == OutboxDestinationKind.Transport).Should().Be(2);
             orderMessages.Select(message => message.Id).Distinct().Should().HaveCount(3);
             orderMessages.Select(message => message.Payload).Distinct().Should().ContainSingle();
-            orderMessages.Select(message => message.TopicId).Should().BeEquivalentTo(
+            orderMessages.Select(message => message.EventType).Should().BeEquivalentTo(
             [
                 Guid.Parse("78214bd7-451a-4896-88be-08d7fcfdc32a"),
                 Guid.Parse("3b914e8e-e144-4f70-a520-e7d30dbe5bca"),
@@ -80,7 +82,7 @@ public sealed class MongoDBPlaygroundTests(InfrastructureFixture fixture)
         }
         messages.Count(message => message.AggregateType == "order").Should().Be(count * 3);
         messages.Where(message => message.AggregateType == "customer").Should().HaveCount(count)
-            .And.OnlyContain(message => message.TopicId == Guid.Parse("cba725ac-b030-44f0-943a-0500131d3344"));
+            .And.OnlyContain(message => message.EventType == Guid.Parse("cba725ac-b030-44f0-943a-0500131d3344"));
     }
 
     [Fact]
@@ -142,7 +144,7 @@ public sealed class MongoDBPlaygroundTests(InfrastructureFixture fixture)
         var order = JsonSerializer.Deserialize<Order>(message.Payload, JsonSerializerOptions.Web)!;
 
         var context = new OutboxHandlerContext<Order>(
-            message.Id, message.TopicId, message.AggregateId, message.AggregateType, 2, order);
+            message.Id, message.EventType, message.AggregateId, message.AggregateType, 2, order);
 
         var handler = new Sample.ProcessOrderHandler(new MongoClient(connection), new MongoOutboxOptions
         {
@@ -184,7 +186,7 @@ public sealed class MongoDBPlaygroundTests(InfrastructureFixture fixture)
         response.StatusCode.Should().Be(System.Net.HttpStatusCode.Created);
         customer!.Name.Should().Be("Alice");
         messages.Should().ContainSingle().Which.AggregateId.Should().Be(customer.Id.ToString());
-        messages![0].TopicId.Should().Be(Guid.Parse("cba725ac-b030-44f0-943a-0500131d3344"));
+        messages![0].EventType.Should().Be(Guid.Parse("cba725ac-b030-44f0-943a-0500131d3344"));
         messages[0].Status.Should().Be(OutboxStatus.Pending);
         (await client.GetAsync("/health/ready", Token)).EnsureSuccessStatusCode();
         (await client.GetAsync("/openapi/v1.json", Token)).EnsureSuccessStatusCode();
@@ -240,6 +242,6 @@ public sealed class MongoDBPlaygroundTests(InfrastructureFixture fixture)
     {
         var database = "mongodb_playground_" + Guid.NewGuid().ToString("N");
 
-        return (fixture.Mongo.GetConnectionString(), database);
+        return (_fixture.Mongo.GetConnectionString(), database);
     }
 }

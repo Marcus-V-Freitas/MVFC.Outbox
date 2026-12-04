@@ -31,7 +31,7 @@ public sealed class ExecutionOwnershipFailureTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
@@ -63,7 +63,7 @@ public sealed class ExecutionOwnershipFailureTests
         await act.Should().ThrowAsync<OperationCanceledException>();
         harness.Probe.Calls.Should().NotContain("complete").And.NotContain("fail");
         harness.Probe.Before = null;
-        (await harness.ReadAsync(message.Id)).Attempts.Should().Be(0);
+        (await harness.ReadAsync(message.Id)).RetryCount.Should().Be(0);
     }
 
     [Theory(Timeout = 10000)]
@@ -82,7 +82,7 @@ public sealed class ExecutionOwnershipFailureTests
 
         await harness.StageAsync(message);
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
@@ -110,7 +110,7 @@ public sealed class ExecutionOwnershipFailureTests
         harness.Probe.Calls.Count(call => call == "renew").Should().Be(attempts);
         harness.Probe.Calls.Should().NotContain("complete").And.NotContain("fail");
         result.LostLeases.Should().Be(1);
-        (await harness.ReadAsync(message.Id)).Attempts.Should().Be(0);
+        (await harness.ReadAsync(message.Id)).RetryCount.Should().Be(0);
     }
 
     [Theory]
@@ -134,7 +134,7 @@ public sealed class ExecutionOwnershipFailureTests
 
         await harness.StageAsync(message);
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
@@ -193,7 +193,7 @@ public sealed class ExecutionOwnershipFailureTests
         result.LostLeases.Should().Be(1);
         harness.Probe.Calls.Should().NotContain("complete").And.NotContain("fail");
         await harness.Transport.Received(1).PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled));
     }
@@ -217,7 +217,7 @@ public sealed class ExecutionOwnershipFailureTests
 
         await harness.StageAsync(message);
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(_ => new ValueTask(ExecuteAsync()));
@@ -257,7 +257,7 @@ public sealed class ExecutionOwnershipFailureTests
         result.Processed.Should().Be(0);
         result.Failed.Should().Be(0);
         await harness.Transport.Received(1).PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled));
     }
@@ -277,7 +277,7 @@ public sealed class ExecutionOwnershipFailureTests
 
         await harness.StageAsync(message);
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(_ => new ValueTask(FailAsync()));
@@ -287,8 +287,8 @@ public sealed class ExecutionOwnershipFailureTests
             {
                 current.Status = difference == "status" ? OutboxStatus.Pending : OutboxStatus.Error;
                 current.LeaseToken = difference == "lease" ? Guid.NewGuid() : null;
-                current.Attempts = difference == "attempts" ? 2 : 1;
-                current.LastErrorCode = difference == "code" ? "different" : nameof(IOException);
+                current.RetryCount = difference == "attempts" ? 2 : 1;
+                current.Error = difference == "code" ? "different" : nameof(IOException);
                 current.NextAttemptAtUtc = harness.Clock.Now.UtcDateTime.AddDays(1);
 
                 return false;

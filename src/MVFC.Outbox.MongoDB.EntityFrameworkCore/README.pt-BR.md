@@ -23,13 +23,12 @@ dotnet add package MVFC.Outbox.MongoDB.EntityFrameworkCore
 
 ## Configuração e uso
 
-Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMongoDB` e mapeie `model.AddOutbox().ToCollection("outbox")` em `OnModelCreating`.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseMongoDB` e mapeie `model.AddOutboxCollection()` em `OnModelCreating`.
 
 Use valores correspondentes para `ConnectionString`, `DatabaseName` e `CollectionName` em `UseMongoDB` e `UseMongoDBEntityFramework`.
 
 ```csharp
 using MVFC.Outbox.EntityFrameworkCore;
-using MVFC.Outbox.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Extensions;
 using MVFC.Outbox.MongoDB.EntityFrameworkCore;
 using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
@@ -66,7 +65,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     {
         model.Entity<Order>().HasKey(order => order.Id);
         model.Entity<Order>().ToCollection("orders");
-        model.AddOutbox().ToCollection("outbox");
+        model.AddOutboxCollection();
     }
 }
 
@@ -100,7 +99,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 
 * `InitializeAsync` usa o driver nativo do MongoDB para criar a coleção da Outbox e os índices, incluindo o índice TTL em `ExpiresAtUtc` com `expireAfterSeconds: 0`. Gerencie as coleções de negócio separadamente.
 
-* Documentos sem `ProjectId` ou `AttributesJson` continuam legíveis. Para documentos gravados antes de `DestinationKind` (`Transport = 0`, `Handler = 1`), atualize-os antes do deploy:
+* Documentos sem `ProjectId` ou `Attributes` continuam legíveis. Para documentos gravados antes de `DestinationKind` (`Transport = 0`, `Handler = 1`), atualize-os antes do deploy:
 
 ```javascript
 db.outbox.updateMany(
@@ -120,6 +119,36 @@ db.outbox.updateMany(
 O nome da coleção vem do modelo EF. Configure o mesmo banco e coleção no EF e na inicialização de schema. Ao personalizar o armazenamento, preserve os contratos numéricos de status e versão.
 
 Execute a inicialização para adicionar `ix_outbox_ready` e `ix_outbox_retry`. Campos físicos personalizados exigem índices equivalentes gerenciados pela aplicação. Esses mapeamentos não usam a otimização nativa medida no benchmark.
+
+## Atualização para 6.0.0
+
+Pare produtores, workers e escritas administrativas; faça backup antes de migrar. O script abaixo parte do schema padrão 5.x. Use sua migration para tabelas, schemas ou campos físicos personalizados. Recompile os consumidores com `EventType`, `Attributes`, `RetryCount` e `Error`. Veja o [contrato e o rollback](../../README.pt-BR.md#atualização-para-600).
+
+```javascript
+const fields = [
+  ["TopicId", "EventType"],
+  ["AttributesJson", "Attributes"],
+  ["Attempts", "RetryCount"],
+  ["LastErrorCode", "Error"]
+];
+
+for (const [from, to] of fields) {
+  if (db.outbox.findOne({ [from]: { $exists: true }, [to]: { $exists: true } }, { _id: 1 }) !== null) {
+    throw new Error(`Conflicting fields: ${from} / ${to}`);
+  }
+}
+
+for (const [from, to] of fields) {
+  db.outbox.updateMany({ [from]: { $exists: true } }, { $rename: { [from]: to } });
+}
+
+db.outbox.updateMany(
+  { ClaimedAtUtc: { $exists: false } },
+  { $set: { ClaimedAtUtc: null } }
+);
+```
+
+Selecione o banco correto no mongosh. O script rejeita documentos que contenham simultaneamente um nome antigo e seu substituto, para evitar sobrescrita. Campos ausentes são ignorados e execuções repetidas não sobrescrevem os novos campos. `ClaimedAtUtc` histórico permanece nulo; a próxima reserva registra o horário. Os índices existentes não precisam ser renomeados.
 
 ## Requisitos
 

@@ -7,15 +7,19 @@ namespace MVFC.Outbox.GcpPubSub.Configuration;
 
 internal sealed class GcpPubSubTransportConfiguration(OutboxBuilder builder, GcpPubSubOutboxOptions options)
 {
+    private readonly OutboxBuilder _builder = builder;
+
+    private readonly GcpPubSubOutboxOptions _options = options;
+
     internal void Configure(WolverineOptions wolverine)
     {
-        void ConfigureTransport(PubsubTransport transport) => transport.AutoProvision = options.AutoProvision;
+        void ConfigureTransport(PubsubTransport transport) => transport.AutoProvision = _options.AutoProvision;
 
-        var pubsub = wolverine.UsePubsub(options.ProjectId, ConfigureTransport);
+        var pubsub = wolverine.UsePubsub(_options.ProjectId, ConfigureTransport);
 
-        pubsub.UseEmulatorDetection(options.EmulatorDetection);
+        pubsub.UseEmulatorDetection(_options.EmulatorDetection);
 
-        if (options.AutoProvision)
+        if (_options.AutoProvision)
             pubsub.AutoProvision();
 
         ConfigureTopics(wolverine);
@@ -23,7 +27,7 @@ internal sealed class GcpPubSubTransportConfiguration(OutboxBuilder builder, Gcp
 
     private void ConfigureTopics(WolverineOptions wolverine)
     {
-        foreach (var topic in builder.Options.Topics.Values.Distinct(StringComparer.Ordinal))
+        foreach (var topic in _builder.Options.Topics.Values.Distinct(StringComparer.Ordinal))
         {
             wolverine.PublishMessage<JsonElement>()
                      .ToPubsubTopic(topic)

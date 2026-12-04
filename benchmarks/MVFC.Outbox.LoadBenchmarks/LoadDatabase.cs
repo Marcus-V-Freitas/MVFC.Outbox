@@ -21,6 +21,8 @@ namespace MVFC.Outbox.LoadBenchmarks;
 
 internal sealed class LoadDatabase(IServiceProvider services)
 {
+    private readonly IServiceProvider _services = services;
+
     internal async Task ExplainClaimAsync(string directory, Trial trial, CancellationToken cancellationToken)
     {
         if (!IsMongo || Environment.GetEnvironmentVariable("OUTBOX_LOAD_EXPLAIN") != "true")
@@ -70,10 +72,10 @@ internal sealed class LoadDatabase(IServiceProvider services)
     internal static bool IsMongo => Provider is "mongo" or "mongoef";
 
     private DbContext Context => Provider == "mongoef"
-        ? services.GetRequiredService<MongoOutboxDbContext>()
-        : services.GetRequiredService<OutboxDbContext>();
+        ? _services.GetRequiredService<MongoOutboxDbContext>()
+        : _services.GetRequiredService<OutboxDbContext>();
 
-    private IMongoCollection<OutboxMessage> Collection => services.GetRequiredService<IMongoClient>()
+    private IMongoCollection<OutboxMessage> Collection => _services.GetRequiredService<IMongoClient>()
         .GetDatabase("outbox_load").GetCollection<OutboxMessage>("outbox");
 
     internal static void Configure(OutboxBuilder outbox, StageMeasurements? stages)

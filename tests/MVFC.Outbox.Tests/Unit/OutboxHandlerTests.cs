@@ -48,7 +48,7 @@ public sealed class OutboxHandlerTests
         var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
 
         error.IsTerminal.Should().BeTrue();
-        error.LastErrorCode.Should().Be("HandlerSchemaVersionUnsupported");
+        error.Error.Should().Be("HandlerSchemaVersionUnsupported");
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class OutboxHandlerTests
 
         var message = HandlerMessage();
 
-        message.AttributesJson = json;
+        message.Attributes = json;
         await StageAsync(provider, message);
 
         // Act
@@ -106,7 +106,7 @@ public sealed class OutboxHandlerTests
 
         var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
 
-        error.LastErrorCode.Should().Be(nameof(JsonException));
+        error.Error.Should().Be(nameof(JsonException));
         error.IsTerminal.Should().BeFalse();
     }
 
@@ -172,7 +172,7 @@ public sealed class OutboxHandlerTests
 
         var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
 
-        error.LastErrorCode.Should().Be(nameof(JsonException));
+        error.Error.Should().Be(nameof(JsonException));
         error.ExpiresAtUtc.Should().BeNull();
         error.IsTerminal.Should().BeFalse();
         provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
@@ -215,7 +215,7 @@ public sealed class OutboxHandlerTests
         var persisted = await retry.ServiceProvider.GetRequiredService<OutboxDbContext>().Messages.AsNoTracking().SingleAsync(Token);
 
         persisted.Status.Should().Be(OutboxStatus.Processed);
-        persisted.LastErrorCode.Should().BeNull();
+        persisted.Error.Should().BeNull();
     }
 
     [Theory]
@@ -232,7 +232,7 @@ public sealed class OutboxHandlerTests
         var message = HandlerMessage();
 
         if (scenario == 1)
-            message.TopicId = Guid.NewGuid();
+            message.EventType = Guid.NewGuid();
 
         if (scenario == 2)
             message.MessageType = "unknown";
@@ -255,7 +255,7 @@ public sealed class OutboxHandlerTests
 
         var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
 
-        error.LastErrorCode.Should().Be(code);
+        error.Error.Should().Be(code);
         error.IsTerminal.Should().BeTrue();
         provider.GetRequiredService<HandlerProbe>().Calls.Should().BeEmpty();
 
@@ -345,7 +345,7 @@ public sealed class OutboxHandlerTests
 
         var error = (await worker.ServiceProvider.GetRequiredService<IOutboxPersistence>().GetErrorsAsync(1, Token)).Single();
 
-        error.LastErrorCode.Should().Be("ExecutionTimeout");
+        error.Error.Should().Be("ExecutionTimeout");
         error.NextAttemptAtUtc.Should().BeAfter(clock.Now.UtcDateTime);
     }
 
@@ -431,7 +431,7 @@ public sealed class OutboxHandlerTests
         var message = TestData.Message();
 
         message.DestinationKind = OutboxDestinationKind.Handler;
-        message.TopicId = _routeId;
+        message.EventType = _routeId;
         message.Payload = JsonSerializer.Serialize(TestData.Order(), JsonSerializerOptions.Web);
 
         return message;

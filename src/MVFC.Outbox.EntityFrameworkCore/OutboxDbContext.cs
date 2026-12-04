@@ -9,5 +9,5 @@ public sealed class OutboxDbContext(DbContextOptions<OutboxDbContext> options) :
     public DbSet<OutboxMessage> Messages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-        modelBuilder.AddOutbox().ToTable("outbox");
+        modelBuilder.AddOutboxTable();
 }

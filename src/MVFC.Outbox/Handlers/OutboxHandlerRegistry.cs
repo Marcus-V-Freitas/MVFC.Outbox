@@ -10,14 +10,20 @@ internal sealed class OutboxHandlerRegistry(
     IReadOnlyDictionary<string, Func<IServiceProvider, OutboxMessage, CancellationToken, ValueTask>> handlers,
     ILogger logger)
 {
+    private readonly IServiceScopeFactory _scopes = scopes;
+
+    private readonly IReadOnlyDictionary<string, Func<IServiceProvider, OutboxMessage, CancellationToken, ValueTask>> _handlers = handlers;
+
+    private readonly ILogger _logger = logger;
+
     public async ValueTask<bool> TryExecuteAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
-        if (!handlers.TryGetValue(message.MessageType, out var execute))
+        if (!_handlers.TryGetValue(message.MessageType, out var execute))
         {
             return false;
         }
 
-        var scope = scopes.CreateAsyncScope();
+        var scope = _scopes.CreateAsyncScope();
 
         try
         {
@@ -33,7 +39,7 @@ internal sealed class OutboxHandlerRegistry(
             }
             catch (Exception exception)
             {
-                OutboxLog.ScopeDisposalFailed(logger, message.Id, exception);
+                _logger.ScopeDisposalFailed(message.Id, exception);
             }
         }
     }

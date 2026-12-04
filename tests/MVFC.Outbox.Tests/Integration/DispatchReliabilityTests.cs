@@ -13,6 +13,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static DateTime Now => FixedTimeProvider.Initial.UtcDateTime;
@@ -51,7 +53,7 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
             return Task.CompletedTask;
         };
 
-        await using var harness = await PersistenceHarness.CreateConfiguredAsync(fixture, kind,
+        await using var harness = await PersistenceHarness.CreateConfiguredAsync(_fixture, kind,
             services => ConfigureDispatch(services, transport, probe));
 
         await harness.StageAndCommitAsync(fast, slow);
@@ -95,7 +97,7 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
             ? Task.FromException(new IOException("confirmation unavailable"))
             : Task.CompletedTask;
 
-        await using var harness = await PersistenceHarness.CreateConfiguredAsync(fixture, kind, services =>
+        await using var harness = await PersistenceHarness.CreateConfiguredAsync(_fixture, kind, services =>
         {
             ConfigureDispatch(services, transport, probe);
         });
@@ -142,7 +144,7 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
         var message = TestData.Message();
 
         transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call =>
@@ -152,7 +154,7 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
                 return new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2)));
             });
 
-        await using var harness = await PersistenceHarness.CreateConfiguredAsync(fixture, kind,
+        await using var harness = await PersistenceHarness.CreateConfiguredAsync(_fixture, kind,
             services => services.AddSingleton(transport));
 
         await harness.StageAndCommitAsync(message);
@@ -175,7 +177,7 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
 
         // Assert
         recovered.Should().ContainSingle().Which.Id.Should().Be(message.Id);
-        recovered.Single().Attempts.Should().Be(0);
+        recovered.Single().RetryCount.Should().Be(0);
     }
 
     [Theory]
@@ -186,7 +188,7 @@ public sealed class DispatchReliabilityTests(InfrastructureFixture fixture)
     public async Task Should_measure_only_currently_eligible_unleased_work(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var eligible = TestData.Message();
 

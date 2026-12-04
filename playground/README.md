@@ -90,7 +90,7 @@ Use .NET's environment variable convention to override application settings:
 
 ## Your context and handler
 
-**Your application owns its DbContext.** The EF examples register ApplicationDbContext with AddDbContext, map business entities and call model.AddOutbox(). Each request prepares entities and messages in that context, calls SaveChangesAsync and commits them in the same transaction.
+**Your application owns its DbContext.** The EF examples register ApplicationDbContext with AddDbContext, map business entities and call `model.AddOutboxTable()` (PostgreSQL) or `model.AddOutboxCollection()` (MongoDB EF Core). Each request prepares entities and messages in that context, calls SaveChangesAsync and commits them in the same transaction.
 
 With the native driver, use MongoOutboxSession to explicitly associate the session with the Outbox.
 

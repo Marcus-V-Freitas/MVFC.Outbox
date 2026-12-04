@@ -104,7 +104,7 @@ public sealed class OutboxTelemetryTests
 
         persistence.StageAsync(Arg.Is<IReadOnlyList<OutboxMessage>>(messages => messages.Count == 1 &&
             messages[0].AggregateId == order.Id.ToString() && messages[0].AggregateType == "order" &&
-            messages[0].TopicId == TestData.TopicId), TestContext.Current.CancellationToken).Returns(state);
+            messages[0].EventType == TestData.TopicId), TestContext.Current.CancellationToken).Returns(state);
 
         var aggregates = new AggregateRegistry();
 
@@ -121,7 +121,7 @@ public sealed class OutboxTelemetryTests
         await persistence.Received(1).StageAsync(
             Arg.Is<IReadOnlyList<OutboxMessage>>(messages => messages.Count == 1 &&
                 messages[0].AggregateId == order.Id.ToString() && messages[0].AggregateType == "order" &&
-                messages[0].TopicId == TestData.TopicId),
+                messages[0].EventType == TestData.TopicId),
             TestContext.Current.CancellationToken);
     }
 

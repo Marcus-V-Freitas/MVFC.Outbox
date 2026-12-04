@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MongoDB.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
 
 namespace MVFC.Outbox.Tests.Integration;
 
@@ -10,8 +11,6 @@ public sealed class TestApplicationDbContext(DbContextOptions<TestApplicationDbC
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        var messages = modelBuilder.AddOutbox();
-
         var orders = modelBuilder.Entity<BusinessRecord>();
 
         orders.HasKey(x => x.Id);
@@ -19,12 +18,12 @@ public sealed class TestApplicationDbContext(DbContextOptions<TestApplicationDbC
 
         if (Database.ProviderName == "MongoDB.EntityFrameworkCore")
         {
-            messages.ToCollection("outbox");
+            modelBuilder.AddOutboxCollection();
             orders.ToCollection("orders");
         }
         else
         {
-            messages.ToTable("outbox");
+            modelBuilder.AddOutboxTable();
             orders.ToTable("orders");
         }
     }

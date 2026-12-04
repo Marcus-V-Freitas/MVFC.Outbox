@@ -245,7 +245,7 @@ internal static class LoadScenario
             SamplesWithLockWait = observation.LockSamples.Count(value => value > 0),
             PeakWaitingSessions = observation.LockSamples.DefaultIfEmpty().Max(),
             Deadlocks = await database.DeadlocksAsync(cancellationToken).ConfigureAwait(false) - observation.InitialDeadlocks,
-            PersistedFailureAttempts = records.Sum(message => message.Attempts),
+            PersistedFailureAttempts = records.Sum(message => message.RetryCount),
             WorkerMetrics = workers
         };
 

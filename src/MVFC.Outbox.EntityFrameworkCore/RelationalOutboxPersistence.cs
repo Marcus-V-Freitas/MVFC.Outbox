@@ -35,7 +35,7 @@ public abstract class RelationalOutboxPersistence<TContext>(TContext context) : 
             .SetProperty(x => x.Status, OutboxStatus.Processed)
             .SetProperty(x => x.ProcessedAtUtc, nowUtc)
             .SetProperty(x => x.ExpiresAtUtc, expiresAtUtc)
-            .SetProperty(x => x.LastErrorCode, (string?)null)
+            .SetProperty(x => x.Error, (string?)null)
             .SetProperty(x => x.LeaseToken, (Guid?)null)
             .SetProperty(x => x.LeaseUntilUtc, (DateTime?)null)
             .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken).ConfigureAwait(false) == 1;
@@ -43,10 +43,10 @@ public abstract class RelationalOutboxPersistence<TContext>(TContext context) : 
     public async ValueTask<bool> FailAsync(Guid id, Guid leaseToken, DateTime nowUtc, DateTime nextAttemptAtUtc, string errorCode, bool terminal, CancellationToken cancellationToken) =>
         await Reserved(id, leaseToken, nowUtc).ExecuteUpdateAsync(setters => setters
             .SetProperty(x => x.Status, OutboxStatus.Error)
-            .SetProperty(x => x.Attempts, x => x.Attempts + 1)
+            .SetProperty(x => x.RetryCount, x => x.RetryCount + 1)
             .SetProperty(x => x.NextAttemptAtUtc, nextAttemptAtUtc)
             .SetProperty(x => x.QueuedAtUtc, nowUtc)
-            .SetProperty(x => x.LastErrorCode, errorCode)
+            .SetProperty(x => x.Error, errorCode)
             .SetProperty(x => x.IsTerminal, terminal)
             .SetProperty(x => x.LeaseToken, (Guid?)null)
             .SetProperty(x => x.LeaseUntilUtc, (DateTime?)null)
@@ -57,11 +57,12 @@ public abstract class RelationalOutboxPersistence<TContext>(TContext context) : 
             .Where(x => x.Id == id && x.Status == OutboxStatus.Error && (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.Status, OutboxStatus.Pending)
-                .SetProperty(x => x.Attempts, 0)
+                .SetProperty(x => x.ClaimedAtUtc, (DateTime?)null)
+                .SetProperty(x => x.RetryCount, 0)
                 .SetProperty(x => x.IsTerminal, false)
                 .SetProperty(x => x.NextAttemptAtUtc, nowUtc)
                 .SetProperty(x => x.QueuedAtUtc, nowUtc)
-                .SetProperty(x => x.LastErrorCode, (string?)null)
+                .SetProperty(x => x.Error, (string?)null)
                 .SetProperty(x => x.LeaseToken, (Guid?)null)
                 .SetProperty(x => x.LeaseUntilUtc, (DateTime?)null)
                 .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken).ConfigureAwait(false) == 1;

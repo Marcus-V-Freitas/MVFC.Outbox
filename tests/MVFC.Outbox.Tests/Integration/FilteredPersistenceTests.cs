@@ -14,6 +14,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class FilteredPersistenceTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     [Theory]
     [InlineData(ProviderKind.PostgreSql)]
     [InlineData(ProviderKind.MySql)]
@@ -21,7 +23,7 @@ public sealed class FilteredPersistenceTests(InfrastructureFixture fixture)
     public async Task Worker_should_preserve_application_query_filters(ProviderKind kind)
     {
         // Arrange
-        using var client = new MongoClient(fixture.Mongo.GetConnectionString());
+        using var client = new MongoClient(_fixture.Mongo.GetConnectionString());
 
         var options = new DbContextOptionsBuilder<FilteredOutboxContext>();
 
@@ -29,11 +31,11 @@ public sealed class FilteredPersistenceTests(InfrastructureFixture fixture)
 
         if (kind == ProviderKind.PostgreSql)
         {
-            options.UseNpgsql(fixture.PostgreSql.GetConnectionString());
+            options.UseNpgsql(_fixture.PostgreSql.GetConnectionString());
         }
         else if (kind == ProviderKind.MySql)
         {
-            options.UseMySQL(fixture.MySql.GetConnectionString());
+            options.UseMySQL(_fixture.MySql.GetConnectionString());
         }
         else
         {

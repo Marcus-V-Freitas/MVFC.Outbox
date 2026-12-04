@@ -13,6 +13,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class AtomicPersistenceTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static DateTime Now => FixedTimeProvider.Initial.UtcDateTime;
@@ -24,7 +26,7 @@ public sealed class AtomicPersistenceTests(InfrastructureFixture fixture)
     public async Task Worker_transitions_should_not_commit_pending_application_changes(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var message = TestData.Message();
 
@@ -64,7 +66,7 @@ public sealed class AtomicPersistenceTests(InfrastructureFixture fixture)
     public async Task Claim_should_skip_a_row_locked_by_another_transaction(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var priority = TestData.Message(100);
 

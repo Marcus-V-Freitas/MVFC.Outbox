@@ -106,7 +106,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 
   MongoDB's TTL monitor removes expired records asynchronously.
 
-* **Existing collections:** documents without `ProjectId` or `AttributesJson` remain readable (default project routing, no custom attributes). If migrating older documents that lack `DestinationKind` (`Transport = 0`, `Handler = 1`), fill in the missing field before deployment:
+* **Existing collections:** documents without `ProjectId` or `Attributes` remain readable (default project routing, no custom attributes). If migrating older documents that lack `DestinationKind` (`Transport = 0`, `Handler = 1`), fill in the missing field before deployment:
 
 ```javascript
 db.outbox.updateMany(
@@ -129,6 +129,36 @@ Before starting workers, run `IOutboxSchemaInitializer.InitializeAsync`. It keep
 `IsTerminal` follows the sort keys. Its filter accepts values other than `true`, including a missing field; placing it first would prevent using the index ordering.
 
 Validate plans with realistic delayed messages and active leases: indexes do not guarantee linear scaling. No new MongoDB 8 requirement or application lock is introduced.
+
+## Upgrading to 6.0.0
+
+Stop producers, workers and administrative writes; back up before migrating. This script starts from the default 5.x schema. Use your own migration for custom tables, schemas or physical fields. Recompile consumers with `EventType`, `Attributes`, `RetryCount` and `Error`. See the [contract and rollback](../../README.md#upgrading-to-600).
+
+```javascript
+const fields = [
+  ["TopicId", "EventType"],
+  ["AttributesJson", "Attributes"],
+  ["Attempts", "RetryCount"],
+  ["LastErrorCode", "Error"]
+];
+
+for (const [from, to] of fields) {
+  if (db.outbox.findOne({ [from]: { $exists: true }, [to]: { $exists: true } }, { _id: 1 }) !== null) {
+    throw new Error(`Conflicting fields: ${from} / ${to}`);
+  }
+}
+
+for (const [from, to] of fields) {
+  db.outbox.updateMany({ [from]: { $exists: true } }, { $rename: { [from]: to } });
+}
+
+db.outbox.updateMany(
+  { ClaimedAtUtc: { $exists: false } },
+  { $set: { ClaimedAtUtc: null } }
+);
+```
+
+Select the correct database in mongosh. The script rejects documents containing both an old name and its replacement to prevent overwrites. Missing fields are ignored and reruns do not overwrite new fields. Historical `ClaimedAtUtc` stays null; the next acquisition records it. Existing indexes do not need renaming.
 
 ## Requirements
 

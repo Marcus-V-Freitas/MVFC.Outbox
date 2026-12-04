@@ -8,6 +8,12 @@ namespace MVFC.Outbox.Processing.Execution;
 /// <summary>Executes one message with its own service scope and cooperative deadline.</summary>
 internal sealed class OutboxMessageProcessor(ProcessingContext context, OutboxDelivery delivery, string provider)
 {
+    private readonly ProcessingContext _context = context;
+
+    private readonly OutboxDelivery _delivery = delivery;
+
+    private readonly string _provider = provider;
+
     internal async Task<OutboxProcessingResult> ProcessAsync(OutboxMessage message, CancellationToken token, bool renewable = false)
     {
         if (message.LeaseToken is null)
@@ -18,13 +24,13 @@ internal sealed class OutboxMessageProcessor(ProcessingContext context, OutboxDe
         if (duration is null)
             return new OutboxProcessingResult(message, "LeaseBudgetExhausted");
 
-        using var timeout = new CancellationTokenSource(duration.Value, context.Clock);
+        using var timeout = new CancellationTokenSource(duration.Value, _context.Clock);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
 
         using var activity = OutboxTelemetry.ActivitySource.StartActivity("outbox.process");
 
-        var tags = OutboxTelemetry.Tags(provider, message.DestinationKind.ToString());
+        var tags = OutboxTelemetry.Tags(_provider, message.DestinationKind.ToString());
 
         var started = Stopwatch.GetTimestamp();
 
@@ -33,12 +39,12 @@ internal sealed class OutboxMessageProcessor(ProcessingContext context, OutboxDe
 
         try
         {
-            return await delivery.ExecuteAsync(message, linked.Token).ConfigureAwait(false);
+            return await _delivery.ExecuteAsync(message, linked.Token).ConfigureAwait(false);
         }
         catch (Exception exception)
         {
             if (!linked.IsCancellationRequested)
-                OutboxLog.PublicationFailed(context.Logger, message.Id, message.TopicId, exception);
+                _context.Logger.PublicationFailed(message.Id, message.EventType, exception);
 
             return CreateFailure(message, exception, token, timeout.Token);
         }
@@ -55,11 +61,11 @@ internal sealed class OutboxMessageProcessor(ProcessingContext context, OutboxDe
     private TimeSpan? GetTimeout(OutboxMessage message, bool renewable)
     {
         var duration = message.DestinationKind == OutboxDestinationKind.Handler
-            ? context.Options.HandlerTimeout
-            : context.Options.PublishTimeout;
+            ? _context.Options.HandlerTimeout
+            : _context.Options.PublishTimeout;
 
         var remaining = message.LeaseUntilUtc is { } lease
-            ? lease - context.Clock.GetUtcNow().UtcDateTime - context.Options.ConfirmationTimeout
+            ? lease - _context.Clock.GetUtcNow().UtcDateTime - _context.Options.ConfirmationTimeout
             : duration;
 
         if (remaining <= TimeSpan.Zero)
@@ -89,11 +95,11 @@ internal sealed class OutboxMessageProcessor(ProcessingContext context, OutboxDe
     {
         try
         {
-            return context.Options.FailureClassifier?.Invoke(exception) ?? OutboxFailureKind.Transient;
+            return _context.Options.FailureClassifier?.Invoke(exception) ?? OutboxFailureKind.Transient;
         }
         catch (Exception classifierException)
         {
-            OutboxLog.FailureClassificationFailed(context.Logger, message.Id, classifierException);
+            _context.Logger.FailureClassificationFailed(message.Id, classifierException);
 
             return OutboxFailureKind.Transient;
         }

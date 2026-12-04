@@ -78,6 +78,7 @@ public sealed class MongoOutboxPersistence : IOutboxExecutionPersistence, IOutbo
         for (var i = 0; i < count; i++)
         {
             var update = Builders<OutboxMessage>.Update.Set(x => x.LeaseToken, Guid.NewGuid())
+                                                       .Set(x => x.ClaimedAtUtc, nowUtc)
                                                        .Set(x => x.LeaseUntilUtc, nowUtc + leaseDuration).Inc(x => x.Version, 1);
 
             var claimed = await _collection.FindOneAndUpdateAsync(filter, update,
@@ -100,7 +101,7 @@ public sealed class MongoOutboxPersistence : IOutboxExecutionPersistence, IOutbo
     {
         var update = Builders<OutboxMessage>.Update.Set(x => x.Status, OutboxStatus.Processed)
             .Set(x => x.ProcessedAtUtc, nowUtc).Set(x => x.ExpiresAtUtc, expiresAtUtc)
-            .Set(x => x.LastErrorCode, value: null).Set(x => x.LeaseToken, value: null).Set(x => x.LeaseUntilUtc, value: null)
+            .Set(x => x.Error, value: null).Set(x => x.LeaseToken, value: null).Set(x => x.LeaseUntilUtc, value: null)
             .Inc(x => x.Version, 1);
 
         var result = await _collection.UpdateOneAsync(Reserved(id, leaseToken, nowUtc), update,
@@ -112,8 +113,8 @@ public sealed class MongoOutboxPersistence : IOutboxExecutionPersistence, IOutbo
     public async ValueTask<bool> FailAsync(Guid id, Guid leaseToken, DateTime nowUtc, DateTime nextAttemptAtUtc, string errorCode, bool terminal, CancellationToken cancellationToken)
     {
         var update = Builders<OutboxMessage>.Update.Set(x => x.Status, OutboxStatus.Error)
-            .Inc(x => x.Attempts, 1).Set(x => x.NextAttemptAtUtc, nextAttemptAtUtc).Set(x => x.QueuedAtUtc, nowUtc)
-            .Set(x => x.LastErrorCode, errorCode).Set(x => x.IsTerminal, terminal)
+            .Inc(x => x.RetryCount, 1).Set(x => x.NextAttemptAtUtc, nextAttemptAtUtc).Set(x => x.QueuedAtUtc, nowUtc)
+            .Set(x => x.Error, errorCode).Set(x => x.IsTerminal, terminal)
             .Set(x => x.LeaseToken, value: null).Set(x => x.LeaseUntilUtc, value: null).Inc(x => x.Version, 1);
 
         var result = await _collection.UpdateOneAsync(Reserved(id, leaseToken, nowUtc), update, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -126,8 +127,9 @@ public sealed class MongoOutboxPersistence : IOutboxExecutionPersistence, IOutbo
         var filter = Builders<OutboxMessage>.Filter.Where(x => x.Id == id && x.Status == OutboxStatus.Error && (x.LeaseUntilUtc == null || x.LeaseUntilUtc <= nowUtc));
 
         var update = Builders<OutboxMessage>.Update.Set(x => x.Status, OutboxStatus.Pending)
-            .Set(x => x.Attempts, 0).Set(x => x.IsTerminal, value: false).Set(x => x.NextAttemptAtUtc, nowUtc)
-            .Set(x => x.QueuedAtUtc, nowUtc).Set(x => x.LastErrorCode, value: null)
+            .Set(x => x.ClaimedAtUtc, value: null)
+            .Set(x => x.RetryCount, 0).Set(x => x.IsTerminal, value: false).Set(x => x.NextAttemptAtUtc, nowUtc)
+            .Set(x => x.QueuedAtUtc, nowUtc).Set(x => x.Error, value: null)
             .Set(x => x.LeaseToken, value: null).Set(x => x.LeaseUntilUtc, value: null).Inc(x => x.Version, 1);
 
         var result = await _collection.UpdateOneAsync(filter, update, cancellationToken: cancellationToken).ConfigureAwait(false);

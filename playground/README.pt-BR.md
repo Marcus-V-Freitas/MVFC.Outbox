@@ -88,7 +88,7 @@ O [AppHost](MVFC.Outbox.Playground.AppHost/AppHost.cs) define os recursos e as d
 
 ## Seu próprio contexto e handler
 
-**O DbContext é da aplicação.** Os exemplos EF registram ApplicationDbContext com AddDbContext, mapeiam as entidades e chamam model.AddOutbox(). Cada requisição prepara entidades e mensagens nesse contexto, chama SaveChangesAsync e confirma tudo na mesma transação.
+**O DbContext é da aplicação.** Os exemplos EF registram ApplicationDbContext com AddDbContext, mapeiam as entidades e chamam `model.AddOutboxTable()` (PostgreSQL) ou `model.AddOutboxCollection()` (MongoDB EF Core). Cada requisição prepara entidades e mensagens nesse contexto, chama SaveChangesAsync e confirma tudo na mesma transação.
 
 No driver nativo, use MongoOutboxSession para associar explicitamente a sessão à Outbox.
 

@@ -12,11 +12,19 @@ public sealed class OutboxWorker(
     IServiceScopeFactory scopes, OutboxOptions options, TimeProvider clock, ILogger<OutboxWorker> logger)
     : BackgroundService
 {
+    private readonly IServiceScopeFactory _scopes = scopes;
+
+    private readonly OutboxOptions _options = options;
+
+    private readonly TimeProvider _clock = clock;
+
+    private readonly ILogger<OutboxWorker> _logger = logger;
+
     private readonly OutboxCleanup _cleanup = new OutboxCleanup(options, clock);
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        using var budget = new CancellationTokenSource(options.ShutdownDrainTimeout, clock);
+        using var budget = new CancellationTokenSource(_options.ShutdownDrainTimeout, _clock);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
 
@@ -25,7 +33,7 @@ public sealed class OutboxWorker(
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var slots = options.Parallelism;
+        var slots = _options.Parallelism;
 
         return Task.WhenAll(Enumerable.Range(0, slots).Select(_ => RunSlotAsync(stoppingToken))
             .Append(RunMaintenanceAsync(stoppingToken)));
@@ -49,9 +57,9 @@ public sealed class OutboxWorker(
             }
             catch (Exception exception)
             {
-                OutboxLog.CycleFailed(logger, exception);
+                _logger.CycleFailed(exception);
 
-                delay = Backoff(state.RecordFailure(), options.InfrastructureBackoffMax);
+                delay = Backoff(state.RecordFailure(), _options.InfrastructureBackoffMax);
             }
 
             if (!await WaitAsync(delay, stoppingToken).ConfigureAwait(false))
@@ -61,11 +69,11 @@ public sealed class OutboxWorker(
 
     private async Task<TimeSpan> RunCycleAsync(SlotState state, CancellationToken token)
     {
-        var scope = scopes.CreateAsyncScope();
+        var scope = _scopes.CreateAsyncScope();
 
         await using var disposal = scope.ConfigureAwait(false);
 
-        var retriesFirst = state.TakeRetryTurn(options);
+        var retriesFirst = state.TakeRetryTurn(_options);
 
         var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
 
@@ -84,7 +92,7 @@ public sealed class OutboxWorker(
     {
         try
         {
-            await Task.Delay(delay, clock, token).ConfigureAwait(false);
+            await Task.Delay(delay, _clock, token).ConfigureAwait(false);
 
             return true;
         }
@@ -99,7 +107,7 @@ public sealed class OutboxWorker(
         if (result.Published + result.Failed > 0)
             return TimeSpan.Zero;
 
-        return options.IdlePollMax is { } idle ? Backoff(emptyCycles, idle) : options.PollInterval;
+        return _options.IdlePollMax is { } idle ? Backoff(emptyCycles, idle) : _options.PollInterval;
     }
 
     private async Task RunMaintenanceAsync(CancellationToken token)
@@ -108,11 +116,11 @@ public sealed class OutboxWorker(
 
         while (!token.IsCancellationRequested)
         {
-            var delay = options.CleanupInterval;
+            var delay = _options.CleanupInterval;
 
             try
             {
-                var scope = scopes.CreateAsyncScope();
+                var scope = _scopes.CreateAsyncScope();
 
                 await using var disposal = scope.ConfigureAwait(false);
 
@@ -128,10 +136,10 @@ public sealed class OutboxWorker(
             }
             catch (Exception exception)
             {
-                OutboxLog.CycleFailed(logger, exception);
+                _logger.CycleFailed(exception);
 
                 failures = Math.Min(failures + 1, 30);
-                delay = Backoff(failures, options.InfrastructureBackoffMax);
+                delay = Backoff(failures, _options.InfrastructureBackoffMax);
             }
 
             if (!await WaitAsync(delay, token).ConfigureAwait(false))
@@ -141,8 +149,8 @@ public sealed class OutboxWorker(
 
     private TimeSpan Backoff(int attempts, TimeSpan maximum)
     {
-        var ceiling = Math.Min(maximum.TotalMilliseconds, options.PollInterval.TotalMilliseconds * Math.Pow(2, Math.Min(attempts, 30)));
+        var ceiling = Math.Min(maximum.TotalMilliseconds, _options.PollInterval.TotalMilliseconds * Math.Pow(2, Math.Min(attempts, 30)));
 
-        return TimeSpan.FromMilliseconds(Math.Max(options.PollInterval.TotalMilliseconds, ceiling * (0.5 + Random.Shared.NextDouble() * 0.5)));
+        return TimeSpan.FromMilliseconds(Math.Max(_options.PollInterval.TotalMilliseconds, ceiling * (0.5 + Random.Shared.NextDouble() * 0.5)));
     }
 }

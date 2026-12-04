@@ -106,7 +106,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 
   O monitor TTL do MongoDB remove os registros expirados de forma assíncrona.
 
-* **Coleções existentes:** documentos sem `ProjectId` ou `AttributesJson` continuam legíveis (roteamento padrão e sem atributos). Ao migrar documentos antigos que ainda não têm `DestinationKind` (`Transport = 0`, `Handler = 1`), atualize-os antes do deploy:
+* **Coleções existentes:** documentos sem `ProjectId` ou `Attributes` continuam legíveis (roteamento padrão e sem atributos). Ao migrar documentos antigos que ainda não têm `DestinationKind` (`Transport = 0`, `Handler = 1`), atualize-os antes do deploy:
 
 ```javascript
 db.outbox.updateMany(
@@ -129,6 +129,36 @@ Antes de iniciar os workers, execute `IOutboxSchemaInitializer.InitializeAsync`.
 `IsTerminal` fica depois das chaves de ordenação. O filtro aceita valores diferentes de `true`, incluindo campo ausente; colocá-lo no início impediria aproveitar a ordenação do índice.
 
 Valide os planos com volumes reais de mensagens adiadas e leases ativos: os índices não garantem escalabilidade linear. Não há novo requisito de MongoDB 8 nem lock na aplicação.
+
+## Atualização para 6.0.0
+
+Pare produtores, workers e escritas administrativas; faça backup antes de migrar. O script abaixo parte do schema padrão 5.x. Use sua migration para tabelas, schemas ou campos físicos personalizados. Recompile os consumidores com `EventType`, `Attributes`, `RetryCount` e `Error`. Veja o [contrato e o rollback](../../README.pt-BR.md#atualização-para-600).
+
+```javascript
+const fields = [
+  ["TopicId", "EventType"],
+  ["AttributesJson", "Attributes"],
+  ["Attempts", "RetryCount"],
+  ["LastErrorCode", "Error"]
+];
+
+for (const [from, to] of fields) {
+  if (db.outbox.findOne({ [from]: { $exists: true }, [to]: { $exists: true } }, { _id: 1 }) !== null) {
+    throw new Error(`Conflicting fields: ${from} / ${to}`);
+  }
+}
+
+for (const [from, to] of fields) {
+  db.outbox.updateMany({ [from]: { $exists: true } }, { $rename: { [from]: to } });
+}
+
+db.outbox.updateMany(
+  { ClaimedAtUtc: { $exists: false } },
+  { $set: { ClaimedAtUtc: null } }
+);
+```
+
+Selecione o banco correto no mongosh. O script rejeita documentos que contenham simultaneamente um nome antigo e seu substituto, para evitar sobrescrita. Campos ausentes são ignorados e execuções repetidas não sobrescrevem os novos campos. `ClaimedAtUtc` histórico permanece nulo; a próxima reserva registra o horário. Os índices existentes não precisam ser renomeados.
 
 ## Requisitos
 

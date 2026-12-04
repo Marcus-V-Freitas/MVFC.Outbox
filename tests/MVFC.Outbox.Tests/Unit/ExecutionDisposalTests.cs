@@ -94,7 +94,7 @@ public sealed class ExecutionDisposalTests
 
         var invalid = TestData.Message();
 
-        invalid.Attempts = attempts;
+        invalid.RetryCount = attempts;
 
         var independent = TestData.Message();
 
@@ -131,8 +131,8 @@ public sealed class ExecutionDisposalTests
         var saved = await harness.ReadAsync(invalid.Id);
 
         saved.Status.Should().Be(OutboxStatus.Error);
-        saved.LastErrorCode.Should().Be(nameof(IOException));
-        saved.Attempts.Should().Be(attempts + 1);
+        saved.Error.Should().Be(nameof(IOException));
+        saved.RetryCount.Should().Be(attempts + 1);
         saved.IsTerminal.Should().Be(attempts + 1 == harness.Options.MaximumAttempts);
         saved.NextAttemptAtUtc.Should().BeAfter(harness.Clock.Now.UtcDateTime);
         saved.LeaseToken.Should().BeNull();

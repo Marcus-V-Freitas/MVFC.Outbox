@@ -20,6 +20,6 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         modelBuilder.Entity<Order>().HasKey(order => order.Id);
         modelBuilder.Entity<Customer>().HasKey(customer => customer.Id);
         modelBuilder.Entity<HandledMessage>().HasKey(message => message.Id);
-        modelBuilder.AddOutbox().ToTable("outbox");
+        modelBuilder.AddOutboxTable();
     }
 }

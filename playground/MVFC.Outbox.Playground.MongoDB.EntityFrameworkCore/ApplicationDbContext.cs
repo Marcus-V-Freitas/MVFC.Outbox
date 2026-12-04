@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using MongoDB.EntityFrameworkCore.Extensions;
-using MVFC.Outbox.EntityFrameworkCore.Extensions;
+using MVFC.Outbox.MongoDB.EntityFrameworkCore.Extensions;
 using MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore.Models;
 
 namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore;
@@ -21,6 +21,6 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
         modelBuilder.Entity<Order>().ToCollection("orders");
         modelBuilder.Entity<Customer>().ToCollection("customers");
         modelBuilder.Entity<HandledMessage>().ToCollection("handled_messages");
-        modelBuilder.AddOutbox().ToCollection("outbox");
+        modelBuilder.AddOutboxCollection();
     }
 }

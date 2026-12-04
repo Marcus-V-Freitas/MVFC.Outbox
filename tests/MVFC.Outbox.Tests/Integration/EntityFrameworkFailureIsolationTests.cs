@@ -13,12 +13,14 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static DateTime Now => FixedTimeProvider.Initial.UtcDateTime;
 
     private Task<PersistenceHarness> CreateTrackedPersistenceAsync(ProviderKind kind, params IInterceptor[] interceptors) =>
-        PersistenceHarness.CreateConfiguredAsync(fixture, kind, services =>
+        PersistenceHarness.CreateConfiguredAsync(_fixture, kind, services =>
             services.AddScoped<IOutboxPersistence, EntityFrameworkOutboxPersistence<TestApplicationDbContext>>(), interceptors);
 
     [Theory]
@@ -239,9 +241,9 @@ public sealed class EntityFrameworkFailureIsolationTests(InfrastructureFixture f
         if (operation == "Requeue")
         {
             message.Status = OutboxStatus.Error;
-            message.Attempts = 3;
+            message.RetryCount = 3;
             message.IsTerminal = true;
-            message.LastErrorCode = "previous failure";
+            message.Error = "previous failure";
         }
 
         return message;

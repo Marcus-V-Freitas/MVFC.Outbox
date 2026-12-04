@@ -10,6 +10,8 @@ public sealed class OutboxPublisher(
     IOutboxPersistence persistence, AggregateRegistry aggregates, OutboxOptions options, TimeProvider timeProvider)
     : IOutboxPublisher
 {
+    private readonly IOutboxPersistence _persistence = persistence;
+
     private readonly OutboxMessageMapper _mapper = new OutboxMessageMapper(aggregates, options);
 
     private readonly PublicationPreparer _preparer = new PublicationPreparer(options, timeProvider);
@@ -20,11 +22,11 @@ public sealed class OutboxPublisher(
 
         var messages = _mapper.Map(context);
 
-        var state = await persistence.StageAsync(messages, cancellationToken).ConfigureAwait(false);
+        var state = await _persistence.StageAsync(messages, cancellationToken).ConfigureAwait(false);
 
         var counter = state == OutboxWriteState.Persisted ? OutboxTelemetry.Enqueued : OutboxTelemetry.Staged;
 
-        counter.Add(messages.Count, new KeyValuePair<string, object?>("provider", persistence.GetType().Name));
+        counter.Add(messages.Count, new KeyValuePair<string, object?>("provider", _persistence.GetType().Name));
 
         return new OutboxReceipt([.. messages.Select(x => x.Id)], state);
     }

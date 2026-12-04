@@ -7,6 +7,11 @@ namespace MVFC.Outbox.EntityFrameworkCore.Extensions;
 
 public static class OutboxModelBuilderExtensions
 {
+    /// <summary>Maps Outbox properties and indexes to a relational table, using outbox by default.</summary>
+    public static EntityTypeBuilder<OutboxMessage> AddOutboxTable(this ModelBuilder modelBuilder, string name = "outbox", string? schema = null) =>
+        modelBuilder.AddOutbox().ToTable(name, schema);
+
+    /// <summary>Configures shared Outbox properties and indexes without choosing a table or collection.</summary>
     public static EntityTypeBuilder<OutboxMessage> AddOutbox(this ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

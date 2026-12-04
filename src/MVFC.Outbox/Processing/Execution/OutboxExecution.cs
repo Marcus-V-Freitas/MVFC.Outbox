@@ -6,6 +6,10 @@ namespace MVFC.Outbox.Processing.Execution;
 /// <summary>Owns one bounded pipeline slot until execution and persistence finish. Renewal and confirmation are serialized per acquisition, never across messages.</summary>
 internal sealed class OutboxExecution(ProcessingContext context, OutboxMessageProcessor processor)
 {
+    private readonly ProcessingContext _context = context;
+
+    private readonly OutboxMessageProcessor _processor = processor;
+
     private readonly OutboxLeaseRenewal _leases = new OutboxLeaseRenewal(context);
 
     private readonly OutboxConfirmation _confirmation = new OutboxConfirmation(context);
@@ -16,12 +20,12 @@ internal sealed class OutboxExecution(ProcessingContext context, OutboxMessagePr
 
         ITimer? deadline = null;
 
-        using var registration = stopping.Register(() => deadline = context.Clock.CreateTimer(
-            _ => drain.Cancel(), null, context.Options.ShutdownDrainTimeout, Timeout.InfiniteTimeSpan));
+        using var registration = stopping.Register(() => deadline = _context.Clock.CreateTimer(
+            _ => drain.Cancel(), null, _context.Options.ShutdownDrainTimeout, Timeout.InfiniteTimeSpan));
 
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(stopping);
 
-        var processing = processor.ProcessAsync(message, execution.Token, context.Options.EnableLeaseRenewal);
+        var processing = _processor.ProcessAsync(message, execution.Token, _context.Options.EnableLeaseRenewal);
 
         try
         {
@@ -36,7 +40,7 @@ internal sealed class OutboxExecution(ProcessingContext context, OutboxMessagePr
         }
         catch (Exception exception)
         {
-            OutboxLog.ConfirmationFailed(context.Logger, message.Id, exception);
+            _context.Logger.ConfirmationFailed(message.Id, exception);
 
             return new OutboxDispatchResult(1, 0, 0, 1);
         }
@@ -61,7 +65,7 @@ internal sealed class OutboxExecution(ProcessingContext context, OutboxMessagePr
         }
         catch (Exception exception)
         {
-            OutboxLog.PublicationFailed(context.Logger, message.Id, message.TopicId, exception);
+            _context.Logger.PublicationFailed(message.Id, message.EventType, exception);
         }
     }
 
@@ -71,11 +75,11 @@ internal sealed class OutboxExecution(ProcessingContext context, OutboxMessagePr
         CancellationTokenSource drain,
         CancellationTokenSource execution)
     {
-        while (!processing.IsCompleted && context.Options.EnableLeaseRenewal)
+        while (!processing.IsCompleted && _context.Options.EnableLeaseRenewal)
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(drain.Token);
 
-            var delay = Task.Delay(context.Options.LeaseRenewalInterval ?? context.Options.LeaseDuration / 3, context.Clock, wait.Token);
+            var delay = Task.Delay(_context.Options.LeaseRenewalInterval ?? _context.Options.LeaseDuration / 3, _context.Clock, wait.Token);
 
             if (await Task.WhenAny(processing, delay).ConfigureAwait(false) == processing)
             {

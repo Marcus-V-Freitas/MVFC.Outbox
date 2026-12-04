@@ -35,5 +35,9 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/MVFC.Outbox.PostgreSql/README.md" Link="SchemaMigrations/PostgreSql.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/MVFC.Outbox.MySql/README.md" Link="SchemaMigrations/MySql.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/MVFC.Outbox.MongoDB/README.md" Link="SchemaMigrations/MongoDB.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/MVFC.Outbox.MongoDB.EntityFrameworkCore/README.md" Link="SchemaMigrations/MongoDB.EntityFrameworkCore.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

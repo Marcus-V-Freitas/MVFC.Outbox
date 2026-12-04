@@ -6,25 +6,27 @@ namespace MVFC.Outbox.Playground.MongoDB.EntityFrameworkCore;
 
 public sealed class ProcessOrderHandler(ApplicationDbContext database) : IOutboxHandler<Order>
 {
+    private readonly ApplicationDbContext _database = database;
+
     public async ValueTask HandleAsync(OutboxHandlerContext<Order> context, CancellationToken cancellationToken)
     {
-        await using var transaction = await database.Database.BeginTransactionAsync(
+        await using var transaction = await _database.Database.BeginTransactionAsync(
             cancellationToken);
 
-        if (await database.HandledMessages.AnyAsync(
+        if (await _database.HandledMessages.AnyAsync(
             message => message.Id == context.MessageId, cancellationToken))
         {
             return;
         }
 
-        var order = await database.Orders.SingleAsync(
+        var order = await _database.Orders.SingleAsync(
             order => order.Id == context.Message.Id, cancellationToken);
 
         order.Processed = true;
         order.ProcessingCount++;
 
-        database.HandledMessages.Add(new HandledMessage { Id = context.MessageId });
-        await database.SaveChangesAsync(cancellationToken);
+        _database.HandledMessages.Add(new HandledMessage { Id = context.MessageId });
+        await _database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 }

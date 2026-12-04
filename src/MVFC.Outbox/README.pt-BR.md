@@ -207,19 +207,22 @@ var errors = await administration.GetErrorsAsync(100, ct);
 var requeued = await administration.RequeueAsync(messageId, ct);
 ```
 
-`RequeueAsync` aceita registros `Error` sem lease ativo. Ele reinicia `Attempts`, `IsTerminal`, agendamento, tempo de fila e `LastErrorCode`. A identidade, o payload, o destino e a prioridade são preservados.
+`RequeueAsync` aceita registros `Error` sem lease ativo. Ele reinicia `RetryCount`, `IsTerminal`, agendamento, tempo de fila e `Error`. A identidade, o payload, o destino e a prioridade são preservados.
 
 ## Campos do registro da Outbox
 
+`EventType` é o GUID do destino; `Attributes` mantém os atributos como texto JSON; `RetryCount` conta falhas de processamento persistidas, incluindo a primeira. `Error` guarda o código sanitizado. O ID do agregado continua sendo texto para suportar diferentes tipos de chave. Veja a [migração de campos para 6.0.0](../../README.pt-BR.md#atualização-para-600).
+
 | Grupo de campos | Finalidade |
 |---|---|
-| `Id`, `TopicId` | ID estável da mensagem e GUID lógico do destino |
+| `Id`, `EventType` | ID estável da mensagem e GUID lógico do destino |
 | `AggregateId`, `AggregateType`, `MessageType` | Identidade da entidade e alias estável, independente de nomes de assembly CLR |
 | `DestinationKind` | `Transport = 0` ou `Handler = 1`; persiste a escolha sem fallback |
-| `ProjectId`, `AttributesJson` | Projeto opcional para esta publicação e cópia JSON dos atributos customizados |
+| `ProjectId`, `Attributes` | Projeto opcional para esta publicação e cópia JSON dos atributos customizados |
 | `Payload`, `SchemaVersion` | Cópia JSON da entidade e versão do schema do envelope (atualmente `1`) |
-| `Status`, `Attempts`, `IsTerminal`, `LastErrorCode` | Ciclo de vida numérico (`Pending = 0`, `Error = 1`, `Processed = 2`), contagem e classificação sanitizada do erro |
+| `Status`, `RetryCount`, `IsTerminal`, `Error` | Ciclo de vida numérico (`Pending = 0`, `Error = 1`, `Processed = 2`), contagem e classificação sanitizada do erro |
 | `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Ordem de seleção e agendamento de retries com atraso exponencial e variação aleatória (jitter) |
+| `ClaimedAtUtc` | Horário UTC da última aquisição; começa nulo, é preservado na renovação/conclusão e limpo no reenfileiramento administrativo |
 | `LeaseToken`, `LeaseUntilUtc`, `Version` | Posse da reserva, validade do lease e versão do estado |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Conclusão no destino e retenção do registro processado |
 

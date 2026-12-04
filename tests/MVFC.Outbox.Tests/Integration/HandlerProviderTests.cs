@@ -11,6 +11,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class HandlerProviderTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     [Theory]
     [InlineData(ProviderKind.PostgreSql)]
     [InlineData(ProviderKind.MySql)]
@@ -21,7 +23,7 @@ public sealed class HandlerProviderTests(InfrastructureFixture fixture)
         // Arrange
         var token = TestContext.Current.CancellationToken;
 
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var entity = new BusinessRecord { Id = "customer-order-123", Name = "committed snapshot" };
 

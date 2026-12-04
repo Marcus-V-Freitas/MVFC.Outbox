@@ -15,7 +15,7 @@ public static class TestData
     public static OutboxMessage Message(int priority = 0) => new OutboxMessage()
     {
         Id = Guid.NewGuid(),
-        TopicId = TopicId,
+        EventType = TopicId,
         AggregateId = "order-1",
         AggregateType = "order",
         MessageType = "order",

@@ -34,7 +34,7 @@ public sealed class ExecutionHardeningTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(new ValueTask(release.Task));
@@ -92,9 +92,9 @@ public sealed class ExecutionHardeningTests
         // Assert
         await act.Should().ThrowAsync<IOException>();
         (await harness.ReadAsync(first.Id)).Status.Should().Be(OutboxStatus.Processed);
-        (await harness.ReadAsync(second.Id)).Attempts.Should().Be(0);
+        (await harness.ReadAsync(second.Id)).RetryCount.Should().Be(0);
         await harness.Transport.Received(1).PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == first.Id && published.TopicId == first.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == first.Id && published.EventType == first.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled));
     }
@@ -170,7 +170,7 @@ public sealed class ExecutionHardeningTests
 
         if (executionFailed)
             harness.Transport.PublishAsync(
-                Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+                Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
                 Arg.Is<string>(topic => topic == "orders-created"),
                 Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
                 .Returns(ValueTask.FromException(new IOException("execution failed")));
@@ -211,10 +211,10 @@ public sealed class ExecutionHardeningTests
         (result.Processed + result.Failed).Should().Be(1);
         result.LostLeases.Should().Be(0);
         saved.Status.Should().Be(executionFailed ? OutboxStatus.Error : OutboxStatus.Processed);
-        saved.Attempts.Should().Be(executionFailed ? 1 : 0);
+        saved.RetryCount.Should().Be(executionFailed ? 1 : 0);
         saved.ExpiresAtUtc.HasValue.Should().Be(!executionFailed);
         await harness.Transport.Received(1).PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled));
         harness.Probe.Calls.Count(call => call == (executionFailed ? "fail" : "complete")).Should().Be(committed ? 1 : 2);
@@ -233,7 +233,7 @@ public sealed class ExecutionHardeningTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(new ValueTask(release.Task));
@@ -260,7 +260,7 @@ public sealed class ExecutionHardeningTests
 
         // Assert
         renewed.LeaseUntilUtc.Should().BeAfter(FixedTimeProvider.Initial.UtcDateTime + harness.Options.LeaseDuration);
-        renewed.Attempts.Should().Be(0);
+        renewed.RetryCount.Should().Be(0);
         renewed.ExpiresAtUtc.Should().BeNull();
         result.Processed.Should().Be(1);
     }
@@ -293,7 +293,7 @@ public sealed class ExecutionHardeningTests
             await context.SaveChangesAsync(token);
         };
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(call => new ValueTask(Task.Delay(Timeout.InfiniteTimeSpan, call.ArgAt<CancellationToken>(2))));
@@ -312,7 +312,7 @@ public sealed class ExecutionHardeningTests
         // Assert
         result.LostLeases.Should().Be(1);
         saved.LeaseToken.Should().Be(replacement);
-        saved.Attempts.Should().Be(0);
+        saved.RetryCount.Should().Be(0);
         harness.Probe.Calls.Should().NotContain("complete").And.NotContain("fail");
     }
 
@@ -341,7 +341,7 @@ public sealed class ExecutionHardeningTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(new ValueTask(release.Task));
@@ -361,7 +361,7 @@ public sealed class ExecutionHardeningTests
         // Assert
         attempts.Should().BeGreaterThanOrEqualTo(2);
         result.Processed.Should().Be(1);
-        (await harness.ReadAsync(message.Id)).Attempts.Should().Be(0);
+        (await harness.ReadAsync(message.Id)).RetryCount.Should().Be(0);
     }
 
     [Fact]
@@ -377,7 +377,7 @@ public sealed class ExecutionHardeningTests
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Token);
 
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(_ =>
@@ -417,7 +417,7 @@ public sealed class ExecutionHardeningTests
 
         await harness.StageAsync(message);
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(ValueTask.FromException(new IOException("execution failure")));
@@ -432,7 +432,7 @@ public sealed class ExecutionHardeningTests
         // Assert
         result.Failed.Should().Be(1);
         saved.IsTerminal.Should().Be(terminal);
-        saved.Attempts.Should().Be(1);
+        saved.RetryCount.Should().Be(1);
         saved.ExpiresAtUtc.Should().BeNull();
     }
 }

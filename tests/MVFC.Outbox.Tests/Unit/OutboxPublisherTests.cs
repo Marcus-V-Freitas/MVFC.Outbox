@@ -61,7 +61,7 @@ public sealed class OutboxPublisherTests
         staged.Should().OnlyContain(message => message.ProjectId == "another-project");
 
         foreach (var message in staged!)
-            JsonSerializer.Deserialize<Dictionary<string, string>>(message.AttributesJson!).Should()
+            JsonSerializer.Deserialize<Dictionary<string, string>>(message.Attributes!).Should()
                 .BeEquivalentTo(new Dictionary<string, string> { ["source"] = "checkout", ["trace-id"] = "trace-123" });
     }
 
@@ -84,8 +84,8 @@ public sealed class OutboxPublisherTests
 
         // Assert
         staged.Should().HaveCount(2).And.OnlyContain(message => message.ProjectId == null);
-        staged[0].AttributesJson.Should().BeNull();
-        staged[1].AttributesJson.Should().Be("{}");
+        staged[0].Attributes.Should().BeNull();
+        staged[1].Attributes.Should().Be("{}");
     }
 
     [Theory]
@@ -146,7 +146,7 @@ public sealed class OutboxPublisherTests
         var invalid = async () => await publication.WithProjectId(new string('p', 257)).EnqueueAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        staged.Should().ContainSingle().Which.AttributesJson.Should().BeNull();
+        staged.Should().ContainSingle().Which.Attributes.Should().BeNull();
         await invalid.Should().ThrowAsync<ArgumentException>();
     }
 
@@ -176,7 +176,7 @@ public sealed class OutboxPublisherTests
 
         message.AggregateId.Should().Be(order.Id.ToString());
         message.AggregateType.Should().Be("order");
-        message.TopicId.Should().Be(TestData.TopicId);
+        message.EventType.Should().Be(TestData.TopicId);
         message.Priority.Should().Be(7);
         message.Status.Should().Be(OutboxStatus.Pending);
         message.CreatedAtUtc.Should().Be(_clock.Now.UtcDateTime);
@@ -383,7 +383,7 @@ public sealed class OutboxPublisherTests
         // Assert
         receipt.MessageIds.Should().HaveCount(2);
         staged.Should().HaveCount(2);
-        staged!.Select(x => x.TopicId).Should().Equal(TestData.TopicId, secondTopic);
+        staged!.Select(x => x.EventType).Should().Equal(TestData.TopicId, secondTopic);
         staged!.Should().OnlyContain(x => x.AggregateId == order.Id.ToString());
     }
 

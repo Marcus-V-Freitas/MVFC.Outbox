@@ -11,7 +11,7 @@ internal static class OutboxMessageBsonMapping
     {
         map.AutoMap();
         map.MapIdMember(x => x.Id).SetSerializer(new GuidSerializer(GuidRepresentation.Standard));
-        map.MapMember(x => x.TopicId).SetSerializer(new GuidSerializer(GuidRepresentation.Standard));
+        map.MapMember(x => x.EventType).SetSerializer(new GuidSerializer(GuidRepresentation.Standard));
         map.MapMember(x => x.LeaseToken).SetSerializer(new NullableSerializer<Guid>(new GuidSerializer(GuidRepresentation.Standard)));
         map.MapMember(x => x.Status).SetSerializer(new EnumSerializer<OutboxStatus>(BsonType.Int32));
         map.MapMember(x => x.DestinationKind).SetSerializer(new EnumSerializer<OutboxDestinationKind>(BsonType.Int32));

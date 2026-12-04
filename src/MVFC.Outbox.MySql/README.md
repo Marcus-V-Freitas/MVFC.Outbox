@@ -23,7 +23,7 @@ dotnet add package MVFC.Outbox.MySql
 
 ## Configuration and usage
 
-These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMySQL` and map `model.AddOutbox()` in `OnModelCreating`.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMySQL` and map `model.AddOutboxTable()` in `OnModelCreating`.
 
 Resolve `IOutboxPublisher` and `ApplicationDbContext` in the same dependency injection (DI) scope.
 
@@ -58,7 +58,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Order>().HasKey(order => order.Id);
-        model.AddOutbox().ToTable("outbox");
+        model.AddOutboxTable();
     }
 }
 
@@ -89,7 +89,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 
   Run it once per deployment step with credentials that allow creating tables and indexes (DDL).
 
-* **Existing databases:** `InitializeAsync` does not add columns to an existing table. Before deploying versions with `DestinationKind` (`Transport = 0`, `Handler = 1`), `ProjectId` and `AttributesJson`, apply a reviewed EF migration or equivalent DDL (only when columns are missing):
+* **Databases predating metadata columns:** only if `DestinationKind`, `ProjectId` or `AttributesJson` is still missing, add the missing columns below, then apply the 6.0.0 migration. A complete 5.x database needs only the 6.0.0 migration.
 
 ```sql
 ALTER TABLE outbox
@@ -106,6 +106,21 @@ ALTER TABLE outbox
 - **Concurrency:** locked rows are skipped. Priority and age order available rows, without guaranteeing completion order.
 
 Run schema initialization to add `ix_outbox_ready` and `ix_outbox_retry`; use your own migrations for customized tables. The application controls its transaction and isolation level.
+
+## Upgrading to 6.0.0
+
+Stop producers, workers and administrative writes; back up before migrating. This script starts from the default 5.x schema. Use your own migration for custom tables, schemas or physical fields. Recompile consumers with `EventType`, `Attributes`, `RetryCount` and `Error`. See the [contract and rollback](../../README.md#upgrading-to-600).
+
+```sql
+ALTER TABLE outbox
+    RENAME COLUMN `TopicId` TO `EventType`,
+    RENAME COLUMN `AttributesJson` TO `Attributes`,
+    RENAME COLUMN `Attempts` TO `RetryCount`,
+    RENAME COLUMN `LastErrorCode` TO `Error`,
+    ADD COLUMN `ClaimedAtUtc` datetime(6) NULL;
+```
+
+Run once against the 5.x table before starting version 6. Initialization creates new tables but does not apply this migration to existing ones. `ClaimedAtUtc` remains null in old rows; the next claim fills it. Existing indexes are retained.
 
 ## Requirements
 

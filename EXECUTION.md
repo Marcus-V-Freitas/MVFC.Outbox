@@ -17,6 +17,8 @@ flowchart LR
 
 Configuration in 5.0.0 separates basic settings from `Advanced`. Without an override, leases are calculated with a two-minute minimum and margins for execution, confirmation, clocks and an explicit heartbeat. Overrides remain subject to validation. Confirmation and renewal use their own recovery window (250 ms up to 2 s, exponential with 50–100% jitter); message retry delays do not change recovery. See the [migration guide](README.md#upgrading-to-500).
 
+In 6.0.0, record fields are renamed and `ClaimedAtUtc` records acquisition without replacing the token, lease expiry or version. The execution protocol stays the same. Apply the [data migration](README.md#upgrading-to-600) before upgrading workers.
+
 ## Internal components
 
 `OutboxWorker` runs one loop per execution slot and a separate maintenance loop. Each slot calls `OutboxDispatcher`, which reserves only the work it can start. A manual call enters the same dispatcher directly.
@@ -101,7 +103,7 @@ A returned success remains success if cancellation is signaled afterward. Cancel
 
 Confirmation failure retries **only persistence**, at most `ConfirmationRetryAttempts` times, always using the same acquisition. Each attempt has `ConfirmationTimeout`, a fresh context, an ownership read and (when enabled) renewal before writing. A response lost after a successful commit is reconciled by reading durable state. `Processed` is never administratively requeued; for an error transition, reconciliation also checks failure count, code and the fixed next-attempt timestamp. A missing/changed/expired acquisition stops writes; an inconclusive outcome leaves lease recovery to the normal at-least-once policy. No generic guarantee can identify every intervening administrative operation without a durable transition receipt, which this release deliberately does not add. Reconciliation does not execute or reacquire the handler.
 
-`Attempts` counts persisted failures, not reservations, heartbeats or confirmation retries. A crash before execution, during execution or after an external effect leaves an unconfirmed acquisition recoverable after expiry. Crash-only recovery does not consume a failure attempt; repeated crashes may therefore keep recovering indefinitely. Distinguishing these boundaries atomically would require a new durable execution state, outside this schema-preserving release. Monitor repeated failures and use backoffice when intervention is necessary.
+`RetryCount` counts persisted failures, not reservations, heartbeats or confirmation retries. A crash before execution, during execution or after an external effect leaves an unconfirmed acquisition recoverable after expiry. Crash-only recovery does not consume a failure attempt; repeated crashes may therefore keep recovering indefinitely. Distinguishing these boundaries atomically would require a new durable execution state, outside this schema-preserving release. Monitor repeated failures and use backoffice when intervention is necessary.
 
 Delivery remains **at least once**: a process can die between the external effect and its persisted confirmation. Use the stable message ID as an idempotency key when the destination supports it. Broker acceptance confirms publication, not downstream consumption. A lease does not stop an old handler physically running after cancellation or ownership loss.
 
@@ -115,7 +117,7 @@ outbox.Options.FailureClassifier = exception => exception is InvalidDataExceptio
 
 `null` preserves retryable execution exceptions. A permanent exception produces a terminal failure; uncertain exceptions retain at-least-once retry behavior. The delegate is code configuration, not an appsettings value. Storage admission/cleanup failures use bounded exponential backoff with jitter, do not consume message attempts and reset after a healthy cycle. Strict priority is intentional: sustained high-priority traffic can starve lower priorities. Fresh-first/retry-first rotation remains unchanged.
 
-If the classifier throws, event `1005` logs that exception and the message ID, without adding the payload. Classification falls back to `Transient`, keeping the original execution error code. The normal confirmation flow still checks lease ownership and increments `Attempts` only when the failure is saved. Attempt limits and cancellation rules still apply; another message can continue processing.
+If the classifier throws, event `1005` logs that exception and the message ID, without adding the payload. Classification falls back to `Transient`, keeping the original execution error code. The normal confirmation flow still checks lease ownership and increments `RetryCount` only when the failure is saved. Attempt limits and cancellation rules still apply; another message can continue processing.
 
 ## Shutdown and resources
 

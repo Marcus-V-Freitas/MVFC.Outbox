@@ -205,19 +205,22 @@ var errors = await administration.GetErrorsAsync(100, ct);
 var requeued = await administration.RequeueAsync(messageId, ct);
 ```
 
-`RequeueAsync` accepts `Error` records that have no active lease. It resets `Attempts`, `IsTerminal`, scheduling, queue time and `LastErrorCode`. It preserves identity, payload, destination kind, topic/route and priority.
+`RequeueAsync` accepts `Error` records that have no active lease. It resets `RetryCount`, `IsTerminal`, scheduling, queue time and `Error`. It preserves identity, payload, destination kind, topic/route and priority.
 
 ## Message record fields
 
+`EventType` is the destination GUID; `Attributes` keeps attributes as JSON text; `RetryCount` counts persisted processing failures, including the first. `Error` stores the sanitized code. Aggregate IDs remain text to support different key types. See the [6.0.0 field migration](../../README.md#upgrading-to-600).
+
 | Field group | Purpose |
 |---|---|
-| `Id`, `TopicId` | Stable message ID and logical destination GUID |
+| `Id`, `EventType` | Stable message ID and logical destination GUID |
 | `AggregateId`, `AggregateType`, `MessageType` | Entity identity and stable alias, independent of CLR assembly names |
 | `DestinationKind` | `Transport = 0` or `Handler = 1`; persists the choice without fallback |
-| `ProjectId`, `AttributesJson` | Optional project for this publication and a saved JSON copy of custom attributes |
+| `ProjectId`, `Attributes` | Optional project for this publication and a saved JSON copy of custom attributes |
 | `Payload`, `SchemaVersion` | Saved JSON copy of the entity and envelope schema version (currently `1`) |
-| `Status`, `Attempts`, `IsTerminal`, `LastErrorCode` | Numeric lifecycle (`Pending = 0`, `Error = 1`, `Processed = 2`), failure count and sanitized error classification |
+| `Status`, `RetryCount`, `IsTerminal`, `Error` | Numeric lifecycle (`Pending = 0`, `Error = 1`, `Processed = 2`), failure count and sanitized error classification |
 | `Priority`, `CreatedAtUtc`, `QueuedAtUtc`, `NextAttemptAtUtc` | Selection order and retry scheduling with exponential delay and random variation (jitter) |
+| `ClaimedAtUtc` | UTC time of the latest acquisition; starts null, survives renewal/completion and is cleared by administrative requeue |
 | `LeaseToken`, `LeaseUntilUtc`, `Version` | Reservation ownership, lease validity and state version |
 | `ProcessedAtUtc`, `ExpiresAtUtc` | Successful destination completion and processed-record retention |
 

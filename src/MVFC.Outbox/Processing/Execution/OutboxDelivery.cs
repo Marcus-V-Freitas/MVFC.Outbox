@@ -9,11 +9,13 @@ namespace MVFC.Outbox.Processing.Execution;
 /// <summary>Routes a message to its transport or handler and owns the delivery scope.</summary>
 internal sealed class OutboxDelivery(ProcessingContext context)
 {
+    private readonly ProcessingContext _context = context;
+
     internal async ValueTask<OutboxProcessingResult> ExecuteAsync(OutboxMessage message, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
 
-        var scope = context.Scopes.CreateAsyncScope();
+        var scope = _context.Scopes.CreateAsyncScope();
 
         try
         {
@@ -27,7 +29,7 @@ internal sealed class OutboxDelivery(ProcessingContext context)
             }
             catch (Exception exception)
             {
-                OutboxLog.ScopeDisposalFailed(context.Logger, message.Id, exception);
+                _context.Logger.ScopeDisposalFailed(message.Id, exception);
             }
         }
     }
@@ -45,7 +47,7 @@ internal sealed class OutboxDelivery(ProcessingContext context)
         if (currentTransport is null)
             return new OutboxProcessingResult(message, "TransportNotConfigured", true);
 
-        if (!context.Options.Topics.TryGetValue(message.TopicId, out var topic))
+        if (!_context.Options.Topics.TryGetValue(message.EventType, out var topic))
             return new OutboxProcessingResult(message, "TopicMappingMissing", true);
 
         await currentTransport.PublishAsync(message, topic, token).ConfigureAwait(false);
@@ -55,7 +57,7 @@ internal sealed class OutboxDelivery(ProcessingContext context)
 
     private async ValueTask<OutboxProcessingResult> HandleAsync(OutboxMessage message, OutboxHandlerRegistry? handlers, CancellationToken token)
     {
-        if (!context.Options.HandlerRoutes.TryGetValue(message.TopicId, out var alias) ||
+        if (!_context.Options.HandlerRoutes.TryGetValue(message.EventType, out var alias) ||
             !string.Equals(alias, message.MessageType, StringComparison.Ordinal))
             return new OutboxProcessingResult(message, "HandlerRouteMappingMissing", true);
 

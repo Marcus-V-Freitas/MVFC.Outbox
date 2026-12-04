@@ -15,6 +15,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static DateTime Now => FixedTimeProvider.Initial.UtcDateTime;
@@ -29,7 +31,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         // Arrange
         var clock = new ManualTimeProvider();
 
-        await using var harness = await PersistenceHarness.CreateConfiguredAsync(fixture, kind, services => services.AddSingleton<TimeProvider>(clock));
+        await using var harness = await PersistenceHarness.CreateConfiguredAsync(_fixture, kind, services => services.AddSingleton<TimeProvider>(clock));
 
         var options = harness.Services.GetRequiredService<OutboxOptions>();
 
@@ -56,7 +58,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         protectedStates[1].Status = OutboxStatus.Error;
         protectedStates[2].Status = OutboxStatus.Error;
         protectedStates[2].IsTerminal = true;
-        protectedStates[2].Attempts = 100;
+        protectedStates[2].RetryCount = 100;
         protectedStates[3].LeaseToken = Guid.NewGuid();
         protectedStates[3].LeaseUntilUtc = Now.AddDays(-1);
 
@@ -95,7 +97,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
     public async Task Should_coordinate_renewal_and_confirmation_without_reopening_processed_state(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var message = TestData.Message();
 
@@ -134,7 +136,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         // Assert
         (await ((IOutboxExecutionPersistence)recovery).ReadExecutionAsync(message.Id, Token))!.Status.Should().Be(OutboxStatus.Processed);
         late.Should().BeFalse();
-        (await harness.ReadAsync()).Single().Attempts.Should().Be(0);
+        (await harness.ReadAsync()).Single().RetryCount.Should().Be(0);
     }
 
     [Theory]
@@ -145,7 +147,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
     public async Task Should_apply_conservative_utc_guards_within_the_documented_clock_skew_bound(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var message = TestData.Message();
 
@@ -224,7 +226,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         else
             probe.Before = FailOnce;
 
-        await using var harness = await PersistenceHarness.CreateConfiguredAsync(fixture, kind, services =>
+        await using var harness = await PersistenceHarness.CreateConfiguredAsync(_fixture, kind, services =>
         {
             services.AddSingleton<TimeProvider>(clock);
             services.AddSingleton(transport);
@@ -260,9 +262,9 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         result.Processed.Should().Be(1);
         result.LostLeases.Should().Be(0);
         saved.Status.Should().Be(OutboxStatus.Processed);
-        saved.Attempts.Should().Be(0);
+        saved.RetryCount.Should().Be(0);
         await transport.Received(1).PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled));
         probe.Calls.Count(call => call == "complete").Should().Be(committed ? 1 : 2);
@@ -276,7 +278,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
     public async Task Should_fence_expired_replaced_and_reacquired_leases_including_renewal(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var message = TestData.Message();
 
@@ -325,7 +327,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         renewed.Should().BeTrue();
         complete.Should().BeTrue();
         saved!.Status.Should().Be(OutboxStatus.Processed);
-        saved.Attempts.Should().Be(0);
+        saved.RetryCount.Should().Be(0);
         saved.Version.Should().Be(4);
     }
 
@@ -343,7 +345,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
 
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await using var harness = await PersistenceHarness.CreateConfiguredAsync(fixture, kind, services =>
+        await using var harness = await PersistenceHarness.CreateConfiguredAsync(_fixture, kind, services =>
         {
             services.AddSingleton<TimeProvider>(clock);
             services.AddSingleton(transport);
@@ -359,7 +361,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         var message = TestData.Message();
 
         transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(new ValueTask(release.Task));
@@ -393,11 +395,11 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         // Assert
         competing.Should().BeEmpty();
         result.Processed.Should().Be(1);
-        saved.Attempts.Should().Be(0);
+        saved.RetryCount.Should().Be(0);
         saved.Status.Should().Be(OutboxStatus.Processed);
         saved.ExpiresAtUtc.Should().Be(saved.ProcessedAtUtc + options.ProcessedRetention);
         await transport.Received(1).PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled));
     }
@@ -410,7 +412,7 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
     public async Task Should_preserve_every_nonprocessed_state_during_retention_cleanup(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var pending = TestData.Message();
 
@@ -422,13 +424,13 @@ public sealed class ExecutionLeaseContractTests(InfrastructureFixture fixture)
         var retry = TestData.Message();
 
         retry.Status = OutboxStatus.Error;
-        retry.Attempts = 3;
+        retry.RetryCount = 3;
 
         var terminal = TestData.Message();
 
         terminal.Status = OutboxStatus.Error;
         terminal.IsTerminal = true;
-        terminal.Attempts = 100;
+        terminal.RetryCount = 100;
 
         var retained = TestData.Message();
 

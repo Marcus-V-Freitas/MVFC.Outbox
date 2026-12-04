@@ -100,7 +100,7 @@ builder.Services.AddOutbox(builder.Configuration, outbox =>
 
 // In MyAppContext.OnModelCreating:
 model.Entity<Order>().HasKey(order => order.Id);
-model.AddOutbox().ToTable("outbox");
+model.AddOutboxTable();
 ```
 
 Executable example: [PlaygroundDbContext](./playground/MVFC.Outbox.Playground.PostgreSql/ApplicationDbContext.cs).
@@ -135,7 +135,7 @@ Provider overloads without a context type use an Outbox-only context. They canno
 | `AggregateId` | `order.Id`, `invoice.Number`, `customer.Id` | `MapAggregate` selector; `Guid`, `string`, `long`, etc. |
 | `AggregateType` / `MessageType` | `order` | Stable `MapAggregate` alias, independent of CLR assembly names |
 | `MessageId` | `d3408a20-9b82-4c01-900f-b44f33b03e90` | Generated per message or supplied by `WithMessageIds` |
-| `TopicId` / `RouteId` | GUIDs in the maps above | Application configuration, reused by messages |
+| `EventType` / `RouteId` | GUIDs in the maps above | Application configuration, reused by messages |
 
 ```csharp
 using MVFC.Outbox.Extensions;
@@ -397,6 +397,26 @@ Completion still depends on the host's shutdown deadline and whether the process
 Cancellation is cooperative: handlers must pass the received token to their I/O operations. Wolverine's inline sender API cannot cancel a send that has already started, so the library waits for it to finish. Configure suitable timeouts in the transport client.
 
 A timeout does not prove that an external effect failed or was rolled back. Use the stable message ID to make effects idempotent, so repeating a message does not repeat its effect. This is especially necessary when execution can outlast the lease.
+
+## Upgrading to 6.0.0
+
+The persisted record and API use the same names:
+
+| Through 5.x | From 6.0.0 |
+|---|---|
+| `TopicId` | `EventType` — the same logical GUID configured in `Topics` or `HandlerRoutes`. |
+| `AttributesJson` | `Attributes` — the same attributes encoded as JSON text. |
+| `Attempts` | `RetryCount` — persisted processing failures, including the first; excludes confirmation failures. |
+| `LastErrorCode` | `Error` — the same sanitized error code. |
+| New field | `ClaimedAtUtc` — UTC time of the latest successful acquisition. |
+
+`ClaimedAtUtc` starts null, is set atomically on reservation and survives renewal, failure and completion. A new acquisition replaces it; administrative requeue clears it. `AggregateId` still supports generic IDs stored as text. In MongoDB, `Id` remains a UUID under `_id`, and `EventType` is a UUID. Other control fields remain available.
+
+**Migration required:** stop producers, workers, manual dispatch and backoffice writes; back up and migrate the table/collection before starting version 6. Do not mix 5.x and 6.x workers on the same records. Initialization neither renames fields nor adds columns to existing tables.
+
+Use the scripts in [PostgreSQL](src/MVFC.Outbox.PostgreSql/README.md#upgrading-to-600), [MySQL](src/MVFC.Outbox.MySql/README.md#upgrading-to-600), [MongoDB](src/MVFC.Outbox.MongoDB/README.md#upgrading-to-600) or [MongoDB EF Core](src/MVFC.Outbox.MongoDB.EntityFrameworkCore/README.md#upgrading-to-600). Custom physical mappings need equivalent migrations. Recompile consumers and custom providers with the new names; old properties are not retained as aliases.
+
+Topic configuration, `For`/`ForEach`/`To` methods and the `outbox-topic-id` header remain unchanged; that header carries `EventType`. For rollback, stop processes, reverse the renames and, in MongoDB, export and remove `ClaimedAtUtc` before returning to the old reader, which rejects unknown fields.
 
 ## Upgrading to 5.0.0
 

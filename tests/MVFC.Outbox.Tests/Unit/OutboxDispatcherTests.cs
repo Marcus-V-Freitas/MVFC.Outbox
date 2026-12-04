@@ -92,7 +92,7 @@ public sealed class OutboxDispatcherTests : IDisposable
         var message = ArrangeClaim();
 
         if (exhausted)
-            message.Attempts = _options.MaximumAttempts - 1;
+            message.RetryCount = _options.MaximumAttempts - 1;
 
         _transport.PublishAsync(message, "orders-created", Arg.Is<CancellationToken>(x => !x.IsCancellationRequested))
             .Returns(_ => ValueTask.FromException(new InvalidOperationException("physical-topic-must-not-be-stored")));
@@ -187,8 +187,8 @@ public sealed class OutboxDispatcherTests : IDisposable
         var properties = ((IEnumerable<KeyValuePair<string, object?>>)log[2]!).ToDictionary(pair => pair.Key, pair => pair.Value);
 
         properties["MessageId"].Should().Be(message.Id);
-        properties["TopicId"].Should().Be(message.TopicId);
-        log[2]!.ToString().Should().Contain(message.Id.ToString()).And.Contain(message.TopicId.ToString());
+        properties["TopicId"].Should().Be(message.EventType);
+        log[2]!.ToString().Should().Contain(message.Id.ToString()).And.Contain(message.EventType.ToString());
         await _persistence.DidNotReceive().CompleteAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<DateTime>(),
             Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
@@ -274,7 +274,7 @@ public sealed class OutboxDispatcherTests : IDisposable
         var message = ArrangeClaim();
 
         message.DestinationKind = OutboxDestinationKind.Handler;
-        _options.HandlerRoutes.Add(message.TopicId, message.MessageType);
+        _options.HandlerRoutes.Add(message.EventType, message.MessageType);
         _persistence.FailAsync(
             message.Id,
             message.LeaseToken!.Value,

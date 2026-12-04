@@ -23,7 +23,9 @@ dotnet add package MVFC.Outbox.EntityFrameworkCore
 
 ## Configuration and usage
 
-These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutbox()` in `OnModelCreating`.
+These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` once and map `AddOutboxTable()` in `OnModelCreating`.
+
+`AddOutboxTable()` maps the `outbox` table for PostgreSQL/MySQL. MongoDB EF Core provides `AddOutboxCollection()` for the `outbox` collection. Both accept a custom name; `AddOutboxTable()` also accepts `schema`. The original `AddOutbox()` remains available for manual mapping.
 
 Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
@@ -42,7 +44,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Order>().HasKey(order => order.Id);
-        model.AddOutbox().ToTable("outbox");
+        model.AddOutboxTable();
     }
 }
 
@@ -67,9 +69,9 @@ This package provides the shared storage layer. Choose a database provider to re
 
 | Provider package | Context configuration | Outbox builder | Model mapping |
 |---|---|---|---|
-| `MVFC.Outbox.PostgreSql` | `UseNpgsql(connection)` | `UsePostgreSql<TContext>(connection)` | `model.AddOutbox().ToTable("outbox")` |
-| `MVFC.Outbox.MySql` | `UseMySQL(connection)` | `UseMySql<TContext>(connection)` | `model.AddOutbox().ToTable("outbox")` |
-| `MVFC.Outbox.MongoDB.EntityFrameworkCore` | `UseMongoDB(connection, db)` | `UseMongoDBEntityFramework<TContext>(...)` | `model.AddOutbox().ToCollection("outbox")` |
+| `MVFC.Outbox.PostgreSql` | `UseNpgsql(connection)` | `UsePostgreSql<TContext>(connection)` | `model.AddOutboxTable()` |
+| `MVFC.Outbox.MySql` | `UseMySQL(connection)` | `UseMySql<TContext>(connection)` | `model.AddOutboxTable()` |
+| `MVFC.Outbox.MongoDB.EntityFrameworkCore` | `UseMongoDB(connection, db)` | `UseMongoDBEntityFramework<TContext>(...)` | `model.AddOutboxCollection()` |
 
 ## Transaction boundaries and concurrency
 
@@ -83,7 +85,7 @@ This package provides the shared storage layer. Choose a database provider to re
 
   State updates within each context remain sequential.
 
-* **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures and indexes. It does not change other tables or add columns (`DestinationKind`, `ProjectId`, `AttributesJson`) to existing tables. Use EF Core migrations to update existing databases.
+* **Existing databases:** `IOutboxSchemaInitializer` creates missing Outbox structures and indexes. It does not change other tables or add columns (`DestinationKind`, `ProjectId`, `Attributes`) to existing tables. Use EF Core migrations to update existing databases.
 
   Use `EnsureCreated` only for local demos.
 
@@ -97,6 +99,8 @@ This package provides the shared storage layer. Choose a database provider to re
 Built-in providers select automatically. Global filters or custom converters retain versioned EF acquisition in the worker's scope. Publication still uses the application's context; all providers share one dispatcher and confirmation flow.
 
 Before starting workers, apply schema initialization or migrations to include `ix_outbox_ready` and `ix_outbox_retry`. They support the two orderings by status, priority, age and ID. Existing indexes remain in place.
+
+The 6.0.0 model uses `EventType`, `Attributes`, `RetryCount`, `Error` and the new nullable `ClaimedAtUtc` field. Update custom migrations and mappings before upgrading. See the [field migration](../../README.md#upgrading-to-600); initialization does not alter existing columns.
 
 ## Requirements
 

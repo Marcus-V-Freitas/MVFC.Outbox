@@ -34,11 +34,13 @@ public sealed class MySqlOutboxPersistence<TContext>(TContext context) : Relatio
                 foreach (var message in claimed)
                 {
                     message.LeaseToken = Guid.NewGuid();
+                    message.ClaimedAtUtc = nowUtc;
                     message.LeaseUntilUtc = nowUtc + leaseDuration;
                     message.Version++;
 
                     await Context.Set<OutboxMessage>().Where(x => x.Id == message.Id).ExecuteUpdateAsync(setters => setters
                         .SetProperty(x => x.LeaseToken, message.LeaseToken)
+                        .SetProperty(x => x.ClaimedAtUtc, message.ClaimedAtUtc)
                         .SetProperty(x => x.LeaseUntilUtc, message.LeaseUntilUtc)
                         .SetProperty(x => x.Version, x => x.Version + 1), token).ConfigureAwait(false);
                 }

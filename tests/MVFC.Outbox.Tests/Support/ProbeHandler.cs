@@ -4,12 +4,16 @@ namespace MVFC.Outbox.Tests.Support;
 
 public sealed class ProbeHandler(HandlerProbe probe, HandlerDependency dependency) : IOutboxHandler<TestOrder>
 {
+    private readonly HandlerProbe _probe = probe;
+
+    private readonly HandlerDependency _dependency = dependency;
+
     public ValueTask HandleAsync(OutboxHandlerContext<TestOrder> context, CancellationToken cancellationToken)
     {
-        probe.Calls.Add(context);
-        probe.Scopes.Add(dependency.Id);
-        probe.Entered.TrySetResult();
+        _probe.Calls.Add(context);
+        _probe.Scopes.Add(_dependency.Id);
+        _probe.Entered.TrySetResult();
 
-        return probe.Behavior(context, cancellationToken);
+        return _probe.Behavior(context, cancellationToken);
     }
 }

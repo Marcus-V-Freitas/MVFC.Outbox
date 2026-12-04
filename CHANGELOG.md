@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-12-03
+
+### Compatibility
+
+- Rename persisted/public fields: `TopicId` → `EventType`, `AttributesJson` → `Attributes`, `Attempts` → `RetryCount`, and `LastErrorCode` → `Error`. Recompile consumers and migrate existing records before starting version 6; do not mix 5.x and 6.x workers. See the [migration guide](README.md#upgrading-to-600).
+
+### Added
+
+- `ClaimedAtUtc`, written atomically during acquisition, preserved during renewal/completion and cleared on administrative requeue.
+- Provider migration scripts in bilingual READMEs. Destination GUIDs, generic aggregate IDs, numeric statuses, attributes encoding and transport headers retain their existing meaning.
+- `AddOutboxTable()` and `AddOutboxCollection()` wrap native EF mappings with `outbox` as the default name; `AddOutbox()` remains available for manual mapping.
+
+### Changed
+
+- Use explicit private readonly fields for primary-constructor dependencies across libraries, playgrounds, tests and load benchmarks, preserving constructor signatures and initialization behavior.
+- Call source-generated logging methods as `ILogger` extensions, preserving event IDs, levels, messages and structured properties.
+
+### Validation
+
+- `dotnet cake`: 494 tests pass, including provider migrations and model mapping helpers; all eight packages retain 100% line and branch coverage. Both benchmark projects build without warnings; published results are unchanged.
+
 ## [5.0.0] - 2026-12-03
 
 ### Compatibility
@@ -193,6 +214,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[6.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v6.0.0
 [5.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v5.0.0
 [4.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.1.0
 [4.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.0.0

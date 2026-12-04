@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using MVFC.Outbox.Messages;
 using MVFC.Outbox.Persistence;
 using MVFC.Outbox.Publishing;
@@ -31,8 +31,9 @@ internal sealed class BenchmarkPersistence : IOutboxExecutionPersistence
         IReadOnlyList<OutboxMessage> messages = Enumerable.Range(0, size).Select(_ => new OutboxMessage
         {
             Id = Guid.NewGuid(),
-            TopicId = TopicId,
+            EventType = TopicId,
             LeaseToken = Guid.NewGuid(),
+            ClaimedAtUtc = nowUtc,
             LeaseUntilUtc = nowUtc + leaseDuration,
             AggregateId = "benchmark",
             AggregateType = "benchmark",

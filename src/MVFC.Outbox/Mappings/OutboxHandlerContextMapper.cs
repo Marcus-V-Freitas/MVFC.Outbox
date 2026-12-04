@@ -13,16 +13,16 @@ internal static class OutboxHandlerContextMapper
 
         return new OutboxHandlerContext<TMessage>(
             envelope.Id,
-            envelope.TopicId,
+            envelope.EventType,
             envelope.AggregateId,
             envelope.AggregateType,
-            envelope.Attempts + 1,
+            envelope.RetryCount + 1,
             message)
         {
             ProjectId = envelope.ProjectId,
-            Attributes = envelope.AttributesJson is null
+            Attributes = envelope.Attributes is null
                 ? []
-                : JsonSerializer.Deserialize<Dictionary<string, string>>(envelope.AttributesJson)
+                : JsonSerializer.Deserialize<Dictionary<string, string>>(envelope.Attributes)
                     ?? throw new JsonException("Outbox attributes cannot be null."),
         };
     }

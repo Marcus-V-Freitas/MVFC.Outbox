@@ -59,7 +59,7 @@ await transport.PublishAsync(storedMessage, "orders-created", ct);
 
   Revise [WolverineOutboxTransport](WolverineOutboxTransport.cs) e reexecute testes de falha de broker antes de atualizar o Wolverine.
 
-* **Headers propagados e telemetria:** entradas customizadas de `AttributesJson` são copiadas para `envelope.Headers`, seguidas por `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` e `schema-version`, com `CorrelationId = message.Id`.
+* **Headers propagados e telemetria:** entradas customizadas de `Attributes` são copiadas para `envelope.Headers`, seguidas por `outbox-message-id`, `outbox-topic-id`, `aggregate-id`, `aggregate-type` e `schema-version`, com `CorrelationId = message.Id`.
 
   O Wolverine emite sua própria telemetria de transporte.
 

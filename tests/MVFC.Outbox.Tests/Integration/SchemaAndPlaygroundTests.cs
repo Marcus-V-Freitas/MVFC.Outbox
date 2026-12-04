@@ -22,6 +22,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -32,7 +34,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
     public async Task Should_provision_idempotently_and_publish_with_the_configured_provider(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var arguments = Arguments(kind);
 
@@ -133,7 +135,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
     public async Task Should_create_a_missing_outbox_table_and_repair_a_missing_index_without_changing_business_tables(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         harness.Context.Orders.Add(new BusinessRecord()
         {
@@ -172,7 +174,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
     public async Task Should_create_the_native_mongo_ttl_index_and_store_numeric_statuses()
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, ProviderKind.MongoDriver);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, ProviderKind.MongoDriver);
 
         await harness.StageAndCommitAsync(TestData.Message());
 
@@ -190,7 +192,7 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
         ttl["expireAfterSeconds"].ToInt32().Should().Be(0);
         ttl["key"].AsBsonDocument.Names.Should().Equal("ExpiresAtUtc");
         document["Status"].BsonType.Should().Be(BsonType.Int32);
-        document["TopicId"].AsBsonBinaryData.SubType.Should().Be(BsonBinarySubType.UuidStandard);
+        document["EventType"].AsBsonBinaryData.SubType.Should().Be(BsonBinarySubType.UuidStandard);
     }
 
     private string[] Arguments(ProviderKind kind)
@@ -205,9 +207,9 @@ public sealed class SchemaAndPlaygroundTests(InfrastructureFixture fixture)
 
         var connection = kind switch
         {
-            ProviderKind.PostgreSql => fixture.PostgreSql.GetConnectionString(),
-            ProviderKind.MySql => fixture.MySql.GetConnectionString(),
-            _ => fixture.Mongo.GetConnectionString()
+            ProviderKind.PostgreSql => _fixture.PostgreSql.GetConnectionString(),
+            ProviderKind.MySql => _fixture.MySql.GetConnectionString(),
+            _ => _fixture.Mongo.GetConnectionString()
         };
 
         return

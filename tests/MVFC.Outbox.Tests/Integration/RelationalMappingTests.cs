@@ -12,6 +12,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class RelationalMappingTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     [Theory]
     [InlineData(ProviderKind.PostgreSql)]
     [InlineData(ProviderKind.MySql)]
@@ -22,11 +24,11 @@ public sealed class RelationalMappingTests(InfrastructureFixture fixture)
 
         if (kind == ProviderKind.PostgreSql)
         {
-            options.UseNpgsql(fixture.PostgreSql.GetConnectionString());
+            options.UseNpgsql(_fixture.PostgreSql.GetConnectionString());
         }
         else
         {
-            options.UseMySQL(fixture.MySql.GetConnectionString());
+            options.UseMySQL(_fixture.MySql.GetConnectionString());
         }
 
         await using var context = new ConvertedRelationalOutboxContext(options.Options);
@@ -71,11 +73,11 @@ public sealed class RelationalMappingTests(InfrastructureFixture fixture)
 
         if (kind == ProviderKind.PostgreSql)
         {
-            options.UseNpgsql(fixture.PostgreSql.GetConnectionString());
+            options.UseNpgsql(_fixture.PostgreSql.GetConnectionString());
         }
         else
         {
-            options.UseMySQL(fixture.MySql.GetConnectionString(), mysql => mysql.EnableRetryOnFailure());
+            options.UseMySQL(_fixture.MySql.GetConnectionString(), mysql => mysql.EnableRetryOnFailure());
         }
 
         await using var context = new MappedRelationalOutboxContext(options.Options);

@@ -24,6 +24,7 @@ public sealed class PostgreSqlOutboxPersistence<TContext>(TContext context) : Re
         var statement = $"WITH candidates AS (SELECT {id} FROM {sql.Table} WHERE {sql.Eligible} " +
             $"ORDER BY {sql.Order(retriesFirst)} LIMIT {{3}} FOR UPDATE SKIP LOCKED) " +
             $"UPDATE {sql.Table} AS target SET {sql.Column(nameof(OutboxMessage.LeaseToken))} = gen_random_uuid(), " +
+            $"{sql.Column(nameof(OutboxMessage.ClaimedAtUtc))} = {{2}}, " +
             $"{sql.Column(nameof(OutboxMessage.LeaseUntilUtc))} = {{4}}, " +
             $"{sql.Column(nameof(OutboxMessage.Version))} = target.{sql.Column(nameof(OutboxMessage.Version))} + 1 " +
             $"FROM candidates WHERE target.{id} = candidates.{id} RETURNING target.*";

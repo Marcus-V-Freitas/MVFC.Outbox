@@ -23,7 +23,7 @@ dotnet add package MVFC.Outbox.PostgreSql
 
 ## Configuração e uso
 
-Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseNpgsql` e mapeie `model.AddOutbox()` em `OnModelCreating`.
+Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configuration`, `connection`, `ct`, `order` e `topicId`. Registre seu `DbContext` com `UseNpgsql` e mapeie `model.AddOutboxTable()` em `OnModelCreating`.
 
 Resolva `IOutboxPublisher` e `ApplicationDbContext` no mesmo escopo de injeção de dependência (DI).
 
@@ -58,7 +58,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Order>().HasKey(order => order.Id);
-        model.AddOutbox().ToTable("outbox");
+        model.AddOutboxTable();
     }
 }
 
@@ -91,7 +91,7 @@ await scope.ServiceProvider.GetRequiredService<IOutboxSchemaInitializer>().Initi
 
   Execute uma vez por etapa de deploy com credenciais que permitam criar tabelas e índices (DDL).
 
-* **Bancos existentes:** `InitializeAsync` não adiciona colunas em tabelas já criadas. Antes de implantar versões com `DestinationKind` (`Transport = 0`, `Handler = 1`), `ProjectId` e `AttributesJson`, aplique uma migration revisada ou o DDL equivalente na sua tabela Outbox:
+* **Bases anteriores às colunas de metadados:** apenas se ainda faltarem `DestinationKind`, `ProjectId` ou `AttributesJson`, adicione as colunas ausentes abaixo. Depois execute a migração 6.0.0. Para uma base 5.x completa, use diretamente a migração 6.0.0.
 
 ```sql
 ALTER TABLE outbox ADD COLUMN "DestinationKind" integer NOT NULL DEFAULT 0;
@@ -107,6 +107,22 @@ ALTER TABLE outbox ADD COLUMN "AttributesJson" text NULL;
 - **Modelo EF:** tabela, schema e colunas seguem seu mapeamento. Filtros globais ou conversores próprios usam aquisição EF automaticamente; as demais transições continuam condicionais. Esse caminho difere do mapeamento padrão medido no benchmark.
 
 Execute a inicialização de schema para adicionar `ix_outbox_ready` e `ix_outbox_retry`. Se personalizar a tabela, use suas migrations. A aplicação continua controlando a transação de publicação.
+
+## Atualização para 6.0.0
+
+Pare produtores, workers e escritas administrativas; faça backup antes de migrar. O script abaixo parte do schema padrão 5.x. Use sua migration para tabelas, schemas ou campos físicos personalizados. Recompile os consumidores com `EventType`, `Attributes`, `RetryCount` e `Error`. Veja o [contrato e o rollback](../../README.pt-BR.md#atualização-para-600).
+
+```sql
+BEGIN;
+ALTER TABLE outbox RENAME COLUMN "TopicId" TO "EventType";
+ALTER TABLE outbox RENAME COLUMN "AttributesJson" TO "Attributes";
+ALTER TABLE outbox RENAME COLUMN "Attempts" TO "RetryCount";
+ALTER TABLE outbox RENAME COLUMN "LastErrorCode" TO "Error";
+ALTER TABLE outbox ADD COLUMN "ClaimedAtUtc" timestamp with time zone NULL;
+COMMIT;
+```
+
+Execute uma vez sobre a tabela 5.x, antes de iniciar a versão 6. O inicializador cria tabelas novas, mas não aplica esta migração a tabelas existentes. `ClaimedAtUtc` fica nulo nos registros antigos; o próximo claim o preenche. Os índices existentes são mantidos.
 
 ## Requisitos
 

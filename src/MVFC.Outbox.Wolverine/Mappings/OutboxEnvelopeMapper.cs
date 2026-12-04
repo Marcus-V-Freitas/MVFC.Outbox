@@ -27,9 +27,9 @@ internal static class OutboxEnvelopeMapper
 
     private static void AddHeaders(Envelope envelope, OutboxMessage message)
     {
-        if (message.AttributesJson is not null)
+        if (message.Attributes is not null)
         {
-            var attributes = JsonSerializer.Deserialize<Dictionary<string, string>>(message.AttributesJson)
+            var attributes = JsonSerializer.Deserialize<Dictionary<string, string>>(message.Attributes)
                 ?? throw new JsonException("Outbox attributes cannot be null.");
 
             foreach (var attribute in attributes)
@@ -37,7 +37,7 @@ internal static class OutboxEnvelopeMapper
         }
 
         envelope.Headers["outbox-message-id"] = message.Id.ToString("D");
-        envelope.Headers["outbox-topic-id"] = message.TopicId.ToString("D");
+        envelope.Headers["outbox-topic-id"] = message.EventType.ToString("D");
         envelope.Headers["aggregate-id"] = message.AggregateId;
         envelope.Headers["aggregate-type"] = message.AggregateType;
         envelope.Headers["schema-version"] = message.SchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);

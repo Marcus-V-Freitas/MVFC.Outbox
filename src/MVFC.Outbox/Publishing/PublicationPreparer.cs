@@ -7,6 +7,10 @@ namespace MVFC.Outbox.Publishing;
 /// <summary>Validates a publication before any entity is mapped or any message is staged.</summary>
 internal sealed class PublicationPreparer(OutboxOptions options, TimeProvider timeProvider)
 {
+    private readonly OutboxOptions _options = options;
+
+    private readonly TimeProvider _timeProvider = timeProvider;
+
     internal OutboxEnqueueContext Prepare(OutboxEnqueueRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -25,7 +29,7 @@ internal sealed class PublicationPreparer(OutboxOptions options, TimeProvider ti
 
         var attributesJson = SerializeMetadata(request);
 
-        return new OutboxEnqueueContext(request, topicIds, destinations, attributesJson, timeProvider.GetUtcNow().UtcDateTime);
+        return new OutboxEnqueueContext(request, topicIds, destinations, attributesJson, _timeProvider.GetUtcNow().UtcDateTime);
     }
 
     private IDictionary<Guid, string> ValidateDestination(OutboxEnqueueRequest request, IReadOnlyList<Guid> topicIds)
@@ -37,8 +41,8 @@ internal sealed class PublicationPreparer(OutboxOptions options, TimeProvider ti
             throw new ArgumentException("Supply at least one distinct destination GUID.", nameof(request));
 
         var destinations = request.DestinationKind == OutboxDestinationKind.Handler
-            ? options.HandlerRoutes
-            : options.Topics;
+            ? _options.HandlerRoutes
+            : _options.Topics;
 
         if (topicIds.Any(topicId => !destinations.ContainsKey(topicId)))
             throw new ArgumentException("The destination GUID is not configured.", nameof(request));
@@ -48,7 +52,7 @@ internal sealed class PublicationPreparer(OutboxOptions options, TimeProvider ti
 
     private void ValidateBatch(OutboxEnqueueRequest request, int topicCount)
     {
-        if (request.Entities.Count == 0 || (long)request.Entities.Count * topicCount > options.MaximumEnqueueBatchSize)
+        if (request.Entities.Count == 0 || (long)request.Entities.Count * topicCount > _options.MaximumEnqueueBatchSize)
             throw new ArgumentOutOfRangeException(nameof(request), "The batch must be nonempty and within the configured limit.");
     }
 

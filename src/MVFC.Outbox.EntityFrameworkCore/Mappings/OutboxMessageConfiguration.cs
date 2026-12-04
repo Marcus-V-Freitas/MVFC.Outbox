@@ -23,7 +23,7 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         entity.Property(x => x.AggregateType).HasMaxLength(128);
         entity.Property(x => x.ProjectId).HasMaxLength(256);
         entity.Property(x => x.MessageType).HasMaxLength(128);
-        entity.Property(x => x.LastErrorCode).HasMaxLength(128);
+        entity.Property(x => x.Error).HasMaxLength(128);
     }
 
     private static void ConfigureIndexes(EntityTypeBuilder<OutboxMessage> entity)

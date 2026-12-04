@@ -96,7 +96,7 @@ public sealed class ExecutionWorkerTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.Transport.PublishAsync(
-            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.TopicId == message.TopicId),
+            Arg.Is<OutboxMessage>(published => published.Id == message.Id && published.EventType == message.EventType),
             Arg.Is<string>(topic => topic == "orders-created"),
             Arg.Is<CancellationToken>(token => token.CanBeCanceled && !token.IsCancellationRequested))
             .Returns(_ =>
@@ -132,7 +132,7 @@ public sealed class ExecutionWorkerTests
         var saved = await harness.ReadAsync(message.Id);
 
         saved.Status.Should().Be(OutboxStatus.Pending);
-        saved.Attempts.Should().Be(0);
+        saved.RetryCount.Should().Be(0);
         saved.LeaseToken.Should().NotBeNull();
     }
 

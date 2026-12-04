@@ -15,6 +15,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class StorageContractTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     private static DateTime Now => FixedTimeProvider.Initial.UtcDateTime;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -27,12 +29,12 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_preserve_publication_metadata_after_committing_and_reloading(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var original = TestData.Message();
 
         original.ProjectId = "another-project";
-        original.AttributesJson = "{\"source\":\"checkout\",\"trace-id\":\"trace-123\"}";
+        original.Attributes = "{\"source\":\"checkout\",\"trace-id\":\"trace-123\"}";
         await harness.StageAndCommitAsync(original);
 
         // Act
@@ -42,9 +44,9 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
 
         // Assert
         stored.ProjectId.Should().Be(original.ProjectId);
-        stored.AttributesJson.Should().Be(original.AttributesJson);
+        stored.Attributes.Should().Be(original.Attributes);
         claimed.ProjectId.Should().Be(original.ProjectId);
-        claimed.AttributesJson.Should().Be(original.AttributesJson);
+        claimed.Attributes.Should().Be(original.Attributes);
     }
 
     [Theory]
@@ -55,7 +57,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_claim_by_priority_then_age_and_defer_retries(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var old = TestData.Message();
 
@@ -94,7 +96,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_reserve_retry_capacity_when_requested(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var fresh = TestData.Message(100);
 
@@ -118,7 +120,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_allow_only_one_active_reservation_between_competing_workers(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         await harness.StageAndCommitAsync(TestData.Message());
 
@@ -154,7 +156,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_recover_expired_leases_and_reject_stale_acknowledgements(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var message = TestData.Message();
 
@@ -194,7 +196,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_backoff_errors_and_support_manual_requeue_without_expiring_them(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var message = TestData.Message();
 
@@ -215,15 +217,15 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
         failed.Should().BeTrue();
         ineligible.Should().BeEmpty();
         errors.Should().ContainSingle().Which.ExpiresAtUtc.Should().BeNull();
-        errors.Single().Attempts.Should().Be(1);
+        errors.Single().RetryCount.Should().Be(1);
         requeued.Should().BeTrue();
 
         var persisted = (await harness.ReadAsync()).Single();
 
         persisted.Status.Should().Be(OutboxStatus.Pending);
-        persisted.Attempts.Should().Be(0);
+        persisted.RetryCount.Should().Be(0);
         persisted.IsTerminal.Should().BeFalse();
-        persisted.LastErrorCode.Should().BeNull();
+        persisted.Error.Should().BeNull();
         (await harness.Persistence.RequeueAsync(Guid.NewGuid(), Now, Token)).Should().BeFalse();
         (await harness.Persistence.FailAsync(message.Id, Guid.NewGuid(), Now, Now, "stale", false, Token)).Should().BeFalse();
     }
@@ -236,7 +238,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_delete_only_expired_processed_messages_in_bounded_batches(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var expired = TestData.Message();
 
@@ -267,7 +269,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_commit_or_rollback_business_state_and_the_outbox_together(ProviderKind kind)
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, kind);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, kind);
 
         var publisher = harness.Services.GetRequiredService<IOutboxPublisher>();
 
@@ -305,7 +307,7 @@ public sealed class StorageContractTests(InfrastructureFixture fixture)
     public async Task Should_enlist_native_mongo_writes_in_the_callers_transaction()
     {
         // Arrange
-        await using var harness = await PersistenceHarness.CreateAsync(fixture, ProviderKind.MongoDriver);
+        await using var harness = await PersistenceHarness.CreateAsync(_fixture, ProviderKind.MongoDriver);
 
         var client = harness.Services.GetRequiredService<IMongoClient>();
 

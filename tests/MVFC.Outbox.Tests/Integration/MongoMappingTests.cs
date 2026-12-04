@@ -12,6 +12,8 @@ namespace MVFC.Outbox.Tests.Integration;
 [Collection("Infrastructure")]
 public sealed class MongoMappingTests(InfrastructureFixture fixture)
 {
+    private readonly InfrastructureFixture _fixture = fixture;
+
     [Theory]
     [InlineData("field")]
     [InlineData("converter")]
@@ -20,7 +22,7 @@ public sealed class MongoMappingTests(InfrastructureFixture fixture)
     public async Task Should_preserve_custom_EF_mappings_during_worker_execution(string mapping)
     {
         // Arrange
-        using var client = new MongoClient(fixture.Mongo.GetConnectionString());
+        using var client = new MongoClient(_fixture.Mongo.GetConnectionString());
 
         var token = TestContext.Current.CancellationToken;
 
@@ -57,6 +59,7 @@ public sealed class MongoMappingTests(InfrastructureFixture fixture)
         completed.Should().BeTrue();
         stored!.Payload.Should().Be(message.Payload);
         stored.AggregateType.Should().Be(message.AggregateType);
+        stored.ClaimedAtUtc.Should().Be(now);
         stored.Status.Should().Be(OutboxStatus.Processed);
         stored.Version.Should().Be(2);
     }

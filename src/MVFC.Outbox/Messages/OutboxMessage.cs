@@ -5,7 +5,8 @@ public sealed class OutboxMessage
 {
     public Guid Id { get; set; }
 
-    public Guid TopicId { get; set; }
+    /// <summary>Logical destination GUID, resolved through Topics or HandlerRoutes during delivery.</summary>
+    public Guid EventType { get; set; }
 
     public OutboxDestinationKind DestinationKind { get; set; }
 
@@ -17,7 +18,8 @@ public sealed class OutboxMessage
 
     public string? ProjectId { get; set; }
 
-    public string? AttributesJson { get; set; }
+    /// <summary>Optional publication attributes encoded as a JSON object.</summary>
+    public string? Attributes { get; set; }
 
     public int SchemaVersion { get; set; } = 1;
 
@@ -29,6 +31,9 @@ public sealed class OutboxMessage
 
     public DateTime CreatedAtUtc { get; set; }
 
+    /// <summary>Start of the latest successful acquisition. Renewal preserves it; administrative requeue clears it.</summary>
+    public DateTime? ClaimedAtUtc { get; set; }
+
     public DateTime QueuedAtUtc { get; set; }
 
     public DateTime NextAttemptAtUtc { get; set; }
@@ -37,11 +42,13 @@ public sealed class OutboxMessage
 
     public DateTime? ExpiresAtUtc { get; set; }
 
-    public int Attempts { get; set; }
+    /// <summary>Persisted processing failures, including the first failure. Administrative requeue resets the count.</summary>
+    public int RetryCount { get; set; }
 
     public bool IsTerminal { get; set; }
 
-    public string? LastErrorCode { get; set; }
+    /// <summary>Stable error code from the latest persisted processing failure.</summary>
+    public string? Error { get; set; }
 
     public Guid? LeaseToken { get; set; }
 
