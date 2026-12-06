@@ -27,6 +27,8 @@ Nos exemplos, estas variáveis pertencem à aplicação: `services`, `configurat
 
 `AddOutboxTable()` mapeia a tabela `outbox` no PostgreSQL/MySQL. O MongoDB EF Core oferece `AddOutboxCollection()` para a coleção `outbox`. Ambos aceitam um nome personalizado; `AddOutboxTable()` também aceita `schema`. O `AddOutbox()` original continua disponível para mapeamento manual.
 
+No PostgreSQL e no MySQL, o inicializador integrado usa a tabela padrão `outbox`. Se você mapear uma tabela ou um schema personalizado com `AddOutboxTable(...)`, use as migrations do EF da sua aplicação para criar essa tabela e seus índices.
+
 Resolva `IOutboxPublisher` e o `DbContext` no mesmo escopo de injeção de dependência (DI).
 
 ```csharp

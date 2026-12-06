@@ -25,7 +25,7 @@ dotnet add package MVFC.Outbox.MongoDB.EntityFrameworkCore
 
 These example variables come from your application: `services`, `configuration`, `connection`, `ct`, `order` and `topicId`. Register your `DbContext` with `UseMongoDB` and map `model.AddOutboxCollection()` in `OnModelCreating`.
 
-Use matching values for `ConnectionString`, `DatabaseName` and `CollectionName` in `UseMongoDB` and `UseMongoDBEntityFramework`.
+Use the same connection and database in `UseMongoDB` and `UseMongoDBEntityFramework`. For a custom collection, pair `model.AddOutboxCollection("my_outbox")` with `mongo.CollectionName = "my_outbox"` in the provider options. If you initialize indexes separately, use the same `CollectionName` there too: the worker follows the EF model, while the initializer uses the configured collection to create indexes, including TTL.
 
 ```csharp
 using MVFC.Outbox.EntityFrameworkCore;

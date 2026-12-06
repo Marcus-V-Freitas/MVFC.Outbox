@@ -27,6 +27,8 @@ These example variables come from your application: `services`, `configuration`,
 
 `AddOutboxTable()` maps the `outbox` table for PostgreSQL/MySQL. MongoDB EF Core provides `AddOutboxCollection()` for the `outbox` collection. Both accept a custom name; `AddOutboxTable()` also accepts `schema`. The original `AddOutbox()` remains available for manual mapping.
 
+In PostgreSQL and MySQL, the built-in schema initializer targets the default `outbox` table. If you map a custom table or schema with `AddOutboxTable(...)`, use your application's EF migrations to create that table and its indexes.
+
 Resolve `IOutboxPublisher` and your `DbContext` in the same dependency injection (DI) scope.
 
 ```csharp
