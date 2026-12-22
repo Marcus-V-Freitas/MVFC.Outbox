@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.1] - 2026-12-22
+
+### Changed
+
+- Update Aspire and .NET package versions, including Aspire 17.0.2, .NET 10.0.16, .NET 11.0.1 and matching Entity Framework Core providers.
+- Update playground and integration dependencies, including OpenTelemetry 1.22.0, MongoDB.Driver 3.14.2, Wolverine 7.4.0, Scalar.AspNetCore 3.6.0 and MVFC Aspire helpers 13.1.1.
+- Add YamlDotNet 18.1.2 central package management support and separate framework-specific provider package declarations.
+
+### Added
+
+- Add Aspire AppHost configuration for the MVFC.Outbox playground project.
+
 ## [6.0.0] - 2026-12-03
 
 ### Compatibility
@@ -214,6 +226,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added per-provider schema initialization (`IOutboxSchemaInitializer` and standalone `Add*OutboxSchema` helpers) creating missing Outbox tables/collections and repairing indexes without altering unrelated application tables.
 - Added Aspire playground (`MVFC.Outbox.Playground.AppHost`), provider APIs and workers (`MongoDB`, `MongoDB.EntityFrameworkCore`, `PostgreSql`), push subscriber (`MVFC.Outbox.Playground.Subscriber`), unit and real-container integration tests, and bilingual English/Portuguese package READMEs.
 
+[6.0.1]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v6.0.1
 [6.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v6.0.0
 [5.0.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v5.0.0
 [4.1.0]: https://github.com/Marcus-V-Freitas/MVFC.Outbox/releases/tag/v4.1.0
