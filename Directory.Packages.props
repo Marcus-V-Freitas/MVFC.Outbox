@@ -18,7 +18,6 @@
     <PackageVersion Include="MVFC.Aspire.Helpers.Mongo" Version="13.1.1" />
     <PackageVersion Include="MVFC.Aspire.Helpers.GcpPubSub" Version="13.1.1" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
-    <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.12" />
     <PackageVersion Include="MongoDB.Driver" Version="3.14.2" />
     <PackageVersion Include="WolverineFx" Version="7.4.0" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.4.0" />
@@ -38,6 +37,7 @@
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageVersion Include="MySql.EntityFrameworkCore" Version="11.0.0-preview" />
     <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="11.0.0" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(Net11Version)" />
@@ -49,6 +49,7 @@
     <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="$(Net11Version)" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.12" />
     <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="10.1.0" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(Net10Version)" />
